@@ -1,0 +1,16 @@
+name: Feature request
+description: Suggest a new acoustic solver, format, or workflow enhancement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Motivation and use case
+      description: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or design
+      description: Optional sketch of the Python API, solver formulation, or verification criteria.

@@ -36,7 +36,7 @@ fn main() {
     if cmd == "info" {
         let gpu = if cuda_ready() { 1 } else { 0 };
         let dss = if cudss_ready() { 1 } else { 0 };
-        println!("waverattle v3.0 (AVX-512 + OpenMP + CUDA={} + cuDSS={})", gpu, dss);
+        println!("waverattle v0.1.0 (AVX-512 + OpenMP + CUDA={} + cuDSS={})", gpu, dss);
         return;
     }
     if cmd == "verify-self" {

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "waverattle"
-version = "3.0.0"
+version = "0.1.0"
 description = "Formally verified, AVX-512 & CUDA/cuDSS-accelerated multiphysics acoustic engine for personalized HRTF BEM and 50k-scale hybrid wave spatial audio."
 readme = "README.md"
 license = "Apache-2.0"
@@ -58,6 +58,9 @@ benchmarks = [
     "trimesh>=4.0",
     "pyfqmr>=0.2",
 ]
+
+[project.scripts]
+waverattle-info = "waverattle.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/Konoyo-014/WaveRattle"

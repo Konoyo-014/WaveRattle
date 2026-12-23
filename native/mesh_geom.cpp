@@ -1,4 +1,4 @@
-#include "wave_ultra_api.h"
+#include "waverattle_api.h"
 
 #include "omp_compat.h"
 #include <algorithm>

@@ -23,7 +23,7 @@ from .mesh_io import (
     save_vtk_unstructured,
 )
 
-__version__ = "3.0.0"
+__version__ = "0.1.0"
 
 __all__ = [
     "WaveRattle",

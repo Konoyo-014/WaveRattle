@@ -26,8 +26,8 @@ from waverattle.engine import WaveRattle
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TAU_ROOT = os.environ.get("TAU_ROOT", str(REPO_ROOT / "data" / "tau_srir"))
 TREBLE_ROOT = os.environ.get("TREBLE_ROOT", str(REPO_ROOT / "data" / "treble_demo"))
-P1_OUT_ROOT = os.environ.get("P1_OUT_ROOT", str(REPO_ROOT / "benchmarks" / "results" / "project1_hrtf"))
-OUT_ROOT = os.environ.get("P2_OUT_ROOT", str(REPO_ROOT / "benchmarks" / "results" / "project2_spatial50k"))
+P1_OUT_ROOT = os.environ.get("P1_OUT_ROOT", str(REPO_ROOT / "benchmarks" / "results" / "hrtf"))
+OUT_ROOT = os.environ.get("P2_OUT_ROOT", str(REPO_ROOT / "benchmarks" / "results" / "spatial_rir"))
 TMP_ROOT = tempfile.gettempdir()
 STEAMAUDIO_BIN = os.environ.get("STEAMAUDIO_BIN", shutil.which("steamaudio_bench") or "steamaudio_bench")
 STEAMAUDIO_LIB = os.environ.get("STEAMAUDIO_LIB", "")
@@ -383,7 +383,7 @@ def agg_metrics(rows: list[dict]) -> dict:
 
 
 def bench_tau_srir(eng: WaveRattle) -> dict:
-    print("\n[Project 2A] Benchmarking TAU-SRIR_DB real microphone-measured rooms (SC203 & SA203)...")
+    print("\n[SpatialRIR] Benchmarking TAU-SRIR_DB real microphone-measured rooms (SC203 & SA203)...")
     mi = sio.loadmat(os.path.join(TAU_ROOT, "measinfo.mat"), squeeze_me=True, struct_as_record=False)["measinfo"]
     rd = sio.loadmat(os.path.join(TAU_ROOT, "rirdata.mat"), squeeze_me=True, struct_as_record=False)["rirdata"]
     fs = int(rd.fs)
@@ -520,7 +520,7 @@ def bench_tau_srir(eng: WaveRattle) -> dict:
 
 
 def bench_50k_rooms_and_throughput(eng: WaveRattle) -> dict:
-    print("\n[Project 2B & 2C] Benchmarking Complex Furnished Rooms & 50,000-RIR Throughput...")
+    print("\n[SpatialRIR] Benchmarking Complex Furnished Rooms & 50,000-RIR Throughput...")
     manifest = json.load(open(os.path.join(TREBLE_ROOT, "manifest.json")))
     out_2b = {}
     mesh_office = None
@@ -680,7 +680,7 @@ def bench_50k_rooms_and_throughput(eng: WaveRattle) -> dict:
         )
 
     # 2C: 50,000-RIR Throughput on Native 54,784-tri Office_idx_2 (100 unique sources x 500 unique receivers)
-    print("\n[Project 2C] Running 50,000-RIR throughput benchmark (full audio waveforms, unified n_rays=4096)...")
+    print("\n[SpatialRIR] Running 50,000-RIR throughput benchmark (full audio waveforms, unified n_rays=4096)...")
     bmin, bmax = mesh_office.bounds
     rng = np.random.default_rng(42)
     margin = np.array([0.4, 0.4, 0.3])
@@ -778,7 +778,7 @@ def bench_50k_rooms_and_throughput(eng: WaveRattle) -> dict:
     }
 
     # Triangle-count scaling sweep (12, 500, 2000, 10000, 54784 tris) with preserve_border=False
-    print("\n[Project 2C] Running triangle-count scaling sweep (12..54.8k tris)...")
+    print("\n[SpatialRIR] Running triangle-count scaling sweep (12..54.8k tris)...")
     tri_scaling = []
     s_sc = np.repeat(u_srcs_100[:10], 20, axis=0)
     r_sc = np.tile(u_recs_500[:20], (10, 1))
@@ -833,7 +833,7 @@ def bench_50k_rooms_and_throughput(eng: WaveRattle) -> dict:
 
 
 def bench_unified_brir(eng: WaveRattle) -> dict:
-    print("\n[Project 2D] Synthesizing Unified Ear + Room Personalized Binaural BRIR...")
+    print("\n[SpatialRIR] Synthesizing Unified Ear + Room Personalized Binaural BRIR...")
     sofa_path = os.path.join(P1_OUT_ROOT, "pp1_waverattle_cuda.sofa")
     if not os.path.exists(sofa_path):
         return {"status": "skipped_missing_pp1_sofa"}
@@ -902,10 +902,10 @@ def main() -> None:
         **res_2bc,
         "2d_unified_brir": res_2d,
     }
-    out_json = os.path.join(OUT_ROOT, "project2_summary.json")
+    out_json = os.path.join(OUT_ROOT, "summary.json")
     with open(out_json, "w") as jf:
         json.dump(summary, jf, indent=2)
-    print("\n[Project 2] DONE! Summary written to", out_json)
+    print("\n[SpatialRIR] DONE! Summary written to", out_json)
 
 
 if __name__ == "__main__":

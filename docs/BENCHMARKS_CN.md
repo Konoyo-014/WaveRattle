@@ -4,15 +4,15 @@
 
 本次测试遵循一条统一原则：**WaveRattle 在每个项目里只使用一套完整的物理配置（仅区分显卡 GPU 与处理器 CPU 两种计算设备）**，同时把每个对比软件都调到它在当前服务器上能够跑通的最佳配置，让各方在完全相同的三维模型、测点与音频输出要求下公平对比。
 
-- **项目一（人体头耳三维扫描 → 声波与个性化 HRTF）**：使用柏林工业大学公开的 **HUTUBS** 真实人体三维扫描网格与无响室实测数据（`pp1`、`pp3`、`pp12`、`pp16` 四位受试者），WaveRattle 采用全波 **FP64 Burton-Miller 边界元**（显卡与 64 核处理器两套后端），对比 **Mesh2HRTF / NumCalc**（64 核并行，启用 `-adapt_fmmlength -nitermax 500`）、**Bempp-cl 0.4.2**（A800 OpenCL 显卡加速），以及 **HUTUBS 官方仿真** 和 **无响室实测**。
-- **项目二（中等规模 50,000 量级空间音频仿真）**：覆盖坦佩雷大学 **TAU-SRIR_DB** 真实麦克风实测房间（教室 `SC203` 与斜顶阶梯报告厅 `SA203`）以及带家具真实户型三角网格（多房间公寓 `Apartments_idx_34` 129,500 面片与办公室 `Office_idx_2` 54,784 面片，参考 **Treble** 混合波动声学仿真）。WaveRattle 在全部房间与 50,000 条批量测试中统一采用 **混合波动引擎（350 Hz 以下三维波动 FDTD + 350 Hz 以上 8 频带 BVH 光线追踪与凸棱边 BTM 绕射 + 完整时域音频波形）**，对比 **Steam Audio v4.8.1**（Intel Embree v4.04.00 64 核，启用直达声加反射与 64 声源批处理）、**PyGSound 0.3**（显式传入吸声与散射系数，32 核批处理）、**pyroomacoustics 0.11.1**（简单房间 `ISM3+RT`，复杂网格纯射线追踪）以及 **gpuRIR**（仅支持 6 面空长方体鞋盒的显卡批量参考）。
+- **HRTF 边界元（人体头耳三维扫描 → 声波与个性化 HRTF）**：使用柏林工业大学公开的 **HUTUBS** 真实人体三维扫描网格与无响室实测数据（`pp1`、`pp3`、`pp12`、`pp16` 四位受试者），WaveRattle 采用全波 **FP64 Burton-Miller 边界元**（显卡与 64 核处理器两套后端），对比 **Mesh2HRTF / NumCalc**（64 核并行，启用 `-adapt_fmmlength -nitermax 500`）、**Bempp-cl 0.4.2**（A800 OpenCL 显卡加速），以及 **HUTUBS 官方仿真** 和 **无响室实测**。
+- **空间音频仿真（中等规模 50,000 量级空间音频仿真）**：覆盖坦佩雷大学 **TAU-SRIR_DB** 真实麦克风实测房间（教室 `SC203` 与斜顶阶梯报告厅 `SA203`）以及带家具真实户型三角网格（多房间公寓 `Apartments_idx_34` 129,500 面片与办公室 `Office_idx_2` 54,784 面片，参考 **Treble** 混合波动声学仿真）。WaveRattle 在全部房间与 50,000 条批量测试中统一采用 **混合波动引擎（350 Hz 以下三维波动 FDTD + 350 Hz 以上 8 频带 BVH 光线追踪与凸棱边 BTM 绕射 + 完整时域音频波形）**，对比 **Steam Audio v4.8.1**（Intel Embree v4.04.00 64 核，启用直达声加反射与 64 声源批处理）、**PyGSound 0.3**（显式传入吸声与散射系数，32 核批处理）、**pyroomacoustics 0.11.1**（简单房间 `ISM3+RT`，复杂网格纯射线追踪）以及 **gpuRIR**（仅支持 6 面空长方体鞋盒的显卡批量参考）。
 
 主要产物文件：
-- 项目一汇总数据：[project1_summary.json](../benchmarks/results/project1_hrtf/project1_summary.json)
-- 项目二汇总数据：[project2_summary.json](../benchmarks/results/project2_spatial50k/project2_summary.json)
-- 个性化 HRTF 标准文件：[pp1_waverattle_cuda.sofa](../benchmarks/results/project1_hrtf/pp1_waverattle_cuda.sofa)
-- 三维耳廓声压波场文件：[pp1_pinna_wavefield.vtk](../benchmarks/results/project1_hrtf/pp1_pinna_wavefield.vtk)
-- 耳机与房间联合双耳脉冲响应：[waverattle_personalized_brir.wav](../benchmarks/results/project2_spatial50k/waverattle_personalized_brir.wav)
+- HRTF 边界元汇总数据：[summary.json](../benchmarks/results/hrtf/summary.json)
+- 空间音频仿真汇总数据：[summary.json](../benchmarks/results/spatial_rir/summary.json)
+- 个性化 HRTF 标准文件：[pp1_waverattle_cuda.sofa](../benchmarks/results/hrtf/pp1_waverattle_cuda.sofa)
+- 三维耳廓声压波场文件：[pp1_pinna_wavefield.vtk](../benchmarks/results/hrtf/pp1_pinna_wavefield.vtk)
+- 耳机与房间联合双耳脉冲响应：[waverattle_personalized_brir.wav](../benchmarks/results/spatial_rir/waverattle_personalized_brir.wav)
 
 ---
 
@@ -49,24 +49,24 @@ flowchart LR
 | 项目 | 配置 |
 | :--- | :--- |
 | 测试硬件 | Ubuntu 22.04，Intel Xeon Platinum 8336C（64C/128T，AVX-512），NVIDIA A800 80GB PCIe，CUDA 12.8 |
-| 显卡 | NVIDIA A800 80GB PCIe（本次运行环境变量指定 `WAVERATTLE_GPU_ID=0`；`project1_summary.json` 内硬件字段保留了脚本默认文本 `GPU 1`） |
+| 显卡 | NVIDIA A800 80GB PCIe（本次运行环境变量指定 `WAVERATTLE_GPU_ID=0`；`summary.json` 内硬件字段保留了脚本默认文本 `GPU 1`） |
 | 处理器 | Intel Xeon Platinum 8336C（64 物理核心 / 128 逻辑线程，AVX-512） |
 | 回归测试 | `pytest` 21/21 通过（启用 `cuDSS`），`bazel test --define=kernel=avx512 //crates/...` 通过 |
 
-说明：正式运行期间，同一台服务器另有他人后台任务占用 GPU 0 约 7%–13% 算力与少量显存；项目二运行于空闲的 GPU 1（`WAVERATTLE_GPU_ID=1`）。
+说明：正式运行期间，同一台服务器另有他人后台任务占用 GPU 0 约 7%–13% 算力与少量显存；空间音频仿真运行于空闲的 GPU 1（`WAVERATTLE_GPU_ID=1`）。
 
 ### 2.2 各软件统一配置清单
 
 | 项目 | 软件 | 实测配置（每个项目仅一套） |
 | :--- | :--- | :--- |
-| 项目一 | **WaveRattle** | 全波 3D Helmholtz Burton-Miller BEM（`tol=1e-4`，`max_iter=400`，FP64 CUDA / 64 核 CPU 层次矩阵） |
-| 项目一 | **Mesh2HRTF / NumCalc** | 64 核并行，官方 `-adapt_fmmlength -nitermax 500` 参数 |
-| 项目一 | **Bempp-cl 0.4.2** | A800 OpenCL 显卡加速稠密组装（奇异积分由 Numba 承担） |
-| 项目二 | **WaveRattle** | 统一混合波动：`dx = 0.15 m` 吸收边界 3D FDTD（`< 350 Hz`）+ 8 频带 BVH（`n_rays = 4,096`，`48` 次反射）+ 凸棱边 BTM 绕射 + 完整音频波形输出 |
-| 项目二 | **Steam Audio v4.8.1** | `IPL_SCENETYPE_EMBREE`（Embree v4.04.00 AVX-512，64 核），启用直达声 + 反射，`64` 声源批处理，`n_rays = 4,096`，`48` 次反射（`RadeonRays` 在当前 NVIDIA OpenCL 驱动下无法创建设备列表） |
-| 项目二 | **PyGSound 0.3** | 显式传入 `loadobj(path, force_abs, force_scat)`，`32` 核原生批处理，`n_rays = 4,096`，`48` 次反射 |
-| 项目二 | **pyroomacoustics 0.11.1** | `SC203`/`SA203` 使用 `max_order = 3` 混合射线追踪；复杂网格与三角形缩放使用 `max_order = 0` 纯射线追踪，`n_rays = 4,096` |
-| 项目二 | **gpuRIR** | 官方混合镜像源 + `Tdiff = 0.15 s` 扩散尾音（仅支持 6 面正交外墙空长方体鞋盒） |
+| HRTF 边界元 | **WaveRattle** | 全波 3D Helmholtz Burton-Miller BEM（`tol=1e-4`，`max_iter=400`，FP64 CUDA / 64 核 CPU 层次矩阵） |
+| HRTF 边界元 | **Mesh2HRTF / NumCalc** | 64 核并行，官方 `-adapt_fmmlength -nitermax 500` 参数 |
+| HRTF 边界元 | **Bempp-cl 0.4.2** | A800 OpenCL 显卡加速稠密组装（奇异积分由 Numba 承担） |
+| 空间音频仿真 | **WaveRattle** | 统一混合波动：`dx = 0.15 m` 吸收边界 3D FDTD（`< 350 Hz`）+ 8 频带 BVH（`n_rays = 4,096`，`48` 次反射）+ 凸棱边 BTM 绕射 + 完整音频波形输出 |
+| 空间音频仿真 | **Steam Audio v4.8.1** | `IPL_SCENETYPE_EMBREE`（Embree v4.04.00 AVX-512，64 核），启用直达声 + 反射，`64` 声源批处理，`n_rays = 4,096`，`48` 次反射（`RadeonRays` 在当前 NVIDIA OpenCL 驱动下无法创建设备列表） |
+| 空间音频仿真 | **PyGSound 0.3** | 显式传入 `loadobj(path, force_abs, force_scat)`，`32` 核原生批处理，`n_rays = 4,096`，`48` 次反射 |
+| 空间音频仿真 | **pyroomacoustics 0.11.1** | `SC203`/`SA203` 使用 `max_order = 3` 混合射线追踪；复杂网格与三角形缩放使用 `max_order = 0` 纯射线追踪，`n_rays = 4,096` |
+| 空间音频仿真 | **gpuRIR** | 官方混合镜像源 + `Tdiff = 0.15 s` 扩散尾音（仅支持 6 面正交外墙空长方体鞋盒） |
 
 ### 2.3 物理约定
 
@@ -77,7 +77,7 @@ flowchart LR
 
 ---
 
-## 3. 项目一实测：人体头耳扫描 → 个性化 HRTF
+## 3. HRTF 边界元实测：人体头耳扫描 → 个性化 HRTF
 
 ### 3.1 刚性球标准数学解验证（5,120 面片，8 频点：500 Hz – 12 kHz）
 
@@ -94,7 +94,7 @@ flowchart LR
 
 ### 3.2 四位真实 HUTUBS 受试者对比（14,000 面片，440 方向，100 频点 160 Hz – 16 kHz 双耳）
 
-![项目一：HUTUBS pp1 头部与耳廓网格及 4/8/12 kHz 表面声压波场](../benchmarks/results/figures/fig1_hrtf_ear_mesh_and_wavefield.png)
+![HRTF 边界元：HUTUBS pp1 头部与耳廓网格及 4/8/12 kHz 表面声压波场](../benchmarks/results/figures/fig1_hrtf_ear_mesh_and_wavefield.png)
 
 上图展示了 `pp1` 头部网格以及 **4 kHz、8 kHz、12 kHz** 时声波在真实耳廓褶皱上的干涉与聚焦热力图。下表汇总四位受试者相对 **HUTUBS 无响室实测 SOFA** 的结果（`HUTUBS 官方仿真` 为数据集作者高精度分区网格参考）：
 
@@ -115,14 +115,14 @@ flowchart LR
 | `pp16` | **WaveRattle (GPU)** | **305.52** | **8.76** | 9.87 | **19.1** | **29.6** | 8.03 |
 | `pp16` | WaveRattle (CPU 64C，10 频点折算) | 437.74 | — | — | — | — | — |
 
-![项目一：HUTUBS pp1 频响曲线对比与四受试者频谱畸变汇总](../benchmarks/results/figures/fig2_hrtf_accuracy_curves.png)
+![HRTF 边界元：HUTUBS pp1 频响曲线对比与四受试者频谱畸变汇总](../benchmarks/results/figures/fig2_hrtf_accuracy_curves.png)
 
 - **精度结论**：在 `44.1 kHz` 采样率下，单个采样点间隔为 `22.68 μs`。WaveRattle 在四位真实受试者上的水平面 ITD 误差落在 **19.1 – 29.3 μs**（约 `0.84 – 1.29` 个采样点），与 HUTUBS 官方仿真同一量级。在 `pp1` 上，`NumCalc` 开启 `-adapt_fmmlength` 后全频段顺利收敛，10–16 kHz 与 WaveRattle GPU 的频谱差为 **`2.484 dB`**，`Bempp-cl (OpenCL GPU)` 在 10 频点抽样上与 WaveRattle GPU 的频谱差为 **`2.721 dB`**。
 - **速度结论**：算完 `pp1` 全套 100 频点双耳 HRTF，**WaveRattle (GPU)** 耗时 **`295.27 s`**，比 **NumCalc 64 核 `-adapt_fmmlength`**（`783.95 s`）快 **2.66 倍**，比 **Bempp-cl OpenCL A800 GPU**（折算 `5,243.1 s`）快 **17.8 倍**；**WaveRattle (CPU 64C)** 耗时 **`379.43 s`**，在同样 64 核条件下比 **NumCalc** 快 **2.07 倍**。
 
 ### 3.3 网格规模缩放（2,000 – 20,000 面片）
 
-![项目一：pp1 总耗时对比与 2k–20k 三角面片缩放曲线](../benchmarks/results/figures/fig3_hrtf_speedup_and_scaling.png)
+![HRTF 边界元：pp1 总耗时对比与 2k–20k 三角面片缩放曲线](../benchmarks/results/figures/fig3_hrtf_speedup_and_scaling.png)
 
 | 面片数 | WaveRattle (GPU) (s/频点双耳) | WaveRattle (CPU 64C) (s/频点双耳) | NumCalc (`-adapt_fmmlength`) (s/频点双耳) | Bempp-cl (OpenCL GPU) (s/频点双耳) |
 | :---: | :---: | :---: | :---: | :---: |
@@ -136,7 +136,7 @@ flowchart LR
 
 ---
 
-## 4. 项目二实测：50,000 量级空间音频仿真（统一混合波动配置）
+## 4. 空间音频仿真实测：50,000 量级空间音频仿真（统一混合波动配置）
 
 ### 4.1 真实麦克风实测房间（TAU-SRIR_DB：`SC203` 与斜顶报告厅 `SA203`，全部 24 个留出测点）
 
@@ -161,7 +161,7 @@ flowchart LR
 
 ### 4.2 带家具复杂真实房间网格（`Apartments_idx_34` 与 `Office_idx_2`，对比 Treble 混合波动参考）
 
-![项目二：Apartments_idx_34 平面几何、早期波形与 Schroeder 能量衰减曲线](../benchmarks/results/figures/fig4_room_mesh_and_rir_comparison.png)
+![空间音频仿真：Apartments_idx_34 平面几何、早期波形与 Schroeder 能量衰减曲线](../benchmarks/results/figures/fig4_room_mesh_and_rir_comparison.png)
 
 | 房间（面片数 / LOS / Non-LOS） | 求解器 | RT60 误差 (%) | EDT 误差 (s) | C50 误差 (dB) | 全测点 DRR (dB) | Non-LOS DRR (dB) | 直达声 TOA 误差 (ms) | 总耗时 (s) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -178,7 +178,7 @@ flowchart LR
 | `Office_idx_2` (54,784 / 28 / 20) | pyroomacoustics（纯射线，16 测点） | 16.70 | 0.382 | 8.40 | 6.97 | — | 9.93 | 22.73 |
 | `Office_idx_2` (54,784 / 28 / 20) | gpuRIR（仅 6 面空鞋盒） | 60.62 | 1.052 | 10.96 | 8.76 | 6.23 | **2.98** | 0.032 |
 
-![项目二：全部房间 ISO 3382-1 精度指标对比](../benchmarks/results/figures/fig5_room_iso3382_accuracy.png)
+![空间音频仿真：全部房间 ISO 3382-1 精度指标对比](../benchmarks/results/figures/fig5_room_iso3382_accuracy.png)
 
 在两间真实带家具复杂房间网格上，**WaveRattle (GPU) 的混响时间精度均位列全部求解器第一**：在 129,500 面片的多房间公寓 `Apartments_idx_34` 上，`RT60` 误差低至 **`11.06%`**（CPU 64C 为 **`11.16%`**），能量衰减曲线平均误差 `EDC MAE` 为 **`2.56 dB`**，直达声到达时间误差 **`6.98 – 8.45 ms`**，`0.377 s` 即完成全部 48 个测点计算（比 `pyroomacoustics` 16 测点快 **157 倍**，也快于 `Steam Audio Embree 64C` 的 `0.429 s`）；在 54,784 面片的办公室 `Office_idx_2` 上，`RT60` 误差为 **`16.45%`**（CPU 64C 为 **`16.58%`**），明显低于 `Steam Audio`（`43.99%`）与 `PyGSound`（`46.74%`），直达声到达时间误差 **`4.07 – 7.30 ms`**（低于 `Steam Audio` 的 `15.77 ms`）。
 
@@ -195,7 +195,7 @@ flowchart LR
 | **pyroomacoustics（纯射线）** | 0.72 | 69,521.3（10 条外推） | **5,238×** | 单核 Python 循环，耗时超过 19 小时 |
 | gpuRIR（仅 6 面空鞋盒） | 10,498.2 | 4.76（5 万条批量实测） | — | 不包含隔墙、家具与衍射 |
 
-![项目二：50,000 条完整音频 RIR 吞吐率与三角形规模缩放曲线](../benchmarks/results/figures/fig6_spatial50k_throughput_speedup.png)
+![空间音频仿真：50,000 条完整音频 RIR 吞吐率与三角形规模缩放曲线](../benchmarks/results/figures/fig6_spatial50k_throughput_speedup.png)
 
 **端到端速度结论**：在包含 54,784 个三角面片的真实办公室里，**WaveRattle (GPU)** 仅用 **`13.27 s`** 就端到端生成全部 **50,000 条完整音频混合波动 RIR（`3,766.9 RIR/s`）**，比纯几何的 **Steam Audio Embree 64C**（外推 `71.90 s`，`695.5 RIR/s`）快 **5.4 倍**，比 **PyGSound 32C** 快 **74.3 倍**，比 **pyroomacoustics** 快 **5,238 倍**。
 
@@ -211,23 +211,23 @@ flowchart LR
 
 注：`pyfqmr` 在对开放边界的 `Office_idx_2.obj` 简化时最低止步于 `35,371` 面片。从 `12` 面片增长到 `54,784` 面片（增加 4,565 倍），`WaveRattle (GPU)` 在全部五个规模下均保持最高吞吐率，仅从 `877.2 RIR/s` 缓降至 `640.8 RIR/s`；`pyroomacoustics` 则从 `48.2 RIR/s` 骤降至 `0.77 RIR/s`（慢约 63 倍）。
 
-### 4.4 统一双耳房间脉冲响应（项目一 + 项目二打通验证）
+### 4.4 统一双耳房间脉冲响应（HRTF 边界元 + 空间音频仿真打通验证）
 
-将 WaveRattle 混合波动引擎在 `Office_idx_2`（54,784 面片）仿真得到的一阶 Ambisonics（`ACN/SN3D`）空间 RIR，经最小二乘球谐解码器投射到项目一生成的个性化 [pp1_waverattle_cuda.sofa](../benchmarks/results/project1_hrtf/pp1_waverattle_cuda.sofa) 上，合成可直接试听或卷积的双耳房间脉冲响应 [waverattle_personalized_brir.wav](../benchmarks/results/project2_spatial50k/waverattle_personalized_brir.wav)（`44,100 Hz`）：左耳 `RT60_L = 0.301 s`，右耳 `RT60_R = 0.347 s`，宽带双耳声级差 `ILD = -1.07 dB`。
+将 WaveRattle 混合波动引擎在 `Office_idx_2`（54,784 面片）仿真得到的一阶 Ambisonics（`ACN/SN3D`）空间 RIR，经最小二乘球谐解码器投射到 HRTF 边界元生成的个性化 [pp1_waverattle_cuda.sofa](../benchmarks/results/hrtf/pp1_waverattle_cuda.sofa) 上，合成可直接试听或卷积的双耳房间脉冲响应 [waverattle_personalized_brir.wav](../benchmarks/results/spatial_rir/waverattle_personalized_brir.wav)（`44,100 Hz`）：左耳 `RT60_L = 0.301 s`，右耳 `RT60_R = 0.347 s`，宽带双耳声级差 `ILD = -1.07 dB`。
 
 ---
 
 ## 5. 可复现脚本与局限性说明
 
 ### 局限性说明
-1. **耳廓网格分辨率**：项目一将扫描模型统一简化为 14,000 面片（耳廓平均边长 `2.87 – 4.05 mm`），略粗于 HUTUBS 官方精细分区网格（约 `1.5 mm`），后续对耳廓局部加密可进一步降低宽带 SD。
+1. **耳廓网格分辨率**：HRTF 边界元将扫描模型统一简化为 14,000 面片（耳廓平均边长 `2.87 – 4.05 mm`），略粗于 HUTUBS 官方精细分区网格（约 `1.5 mm`），后续对耳廓局部加密可进一步降低宽带 SD。
 2. **统一墙面材料假设**：为保证跨软件对比公平，所有复杂房间网格均采用统一的平均吸声参数，未区分玻璃、地毯、木桌与石膏墙；此外 `PyGSound 0.3` 在斜顶报告厅 `SA203` 上出现 `88.79%` 的 `RT60` 误差，在对比中需如实参考。
 3. **`Steam Audio` 反射尾部截断与 `RadeonRays` 限制**：在 129,500 面片的 `Apartments_idx_34` 上，`Steam Audio` 48 次反射卷积的反射尾部在约 `0.39 s` 后迅速衰减至零，导致其相对参考波形的 `EDC MAE` 升高至 `50.0 – 51.1 dB`；此外在测试机的 NVIDIA OpenCL 驱动下 `Steam Audio` 无法初始化 `RadeonRays` GPU 设备，因此采用其官方最优 CPU 后端 `Embree v4.04.00`（64 核 AVX-512）。
 4. **非等价几何**：`gpuRIR` 仅能模拟 6 面正交外墙的空长方体，不可与包含数万三角面片的真实房间网格等价比较速度。
 
 ### 可复现代码清单
-- 项目一脚本：[bench_project1_hrtf.py](../benchmarks/bench_project1_hrtf.py)
-- 项目二脚本：[bench_project2_spatial50k.py](../benchmarks/bench_project2_spatial50k.py)
+- HRTF 边界元脚本：[bench_hrtf.py](../benchmarks/bench_hrtf.py)
+- 空间音频仿真脚本：[bench_spatial_rir.py](../benchmarks/bench_spatial_rir.py)
 - 绘图脚本：[generate_figures.py](../benchmarks/generate_figures.py)
 - WaveRattle 统一混合波动接口：[engine.py](../python/waverattle/engine.py)
 - WaveRattle C++/CUDA 内核：[fdtd_avx512.cpp](../native/fdtd_avx512.cpp)、[bvh8_avx512.cpp](../native/bvh8_avx512.cpp)、[mesh_geom.cpp](../native/mesh_geom.cpp)、[cuda_kernels.cu](../native/cuda_kernels.cu)

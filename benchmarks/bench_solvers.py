@@ -492,7 +492,7 @@ def main():
     print(f"  BEM H-Matrix 1,280-tri: WR={t_wr_bem_1k*1000:.1f}ms (comp={comp_b3:.3f}); 20,480-tri ka=10: WR={t_wr_bem_20k:.3f}s (comp={comp_b5:.3f})")
     print(f"  BVH8+BTM Hall (20k rays): WR={t_wr_rt*1000:.2f}ms vs pyroomacoustics={t_pra*1000:.2f}ms")
 
-    with open(RESULTS_DIR / "summary_ultra.json", "w", encoding="utf-8") as f:
+    with open(RESULTS_DIR / "solvers_summary.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
     fig, ax = plt.subplots(figsize=(10, 5))
@@ -510,7 +510,7 @@ def main():
     ax.set_title("3D FDTD (7-pt & 27-pt IWB): WaveRattle vs C++ OpenMP & PyTorch CUDA")
     ax.legend()
     plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "bench_ultra_fdtd.png", dpi=150)
+    plt.savefig(RESULTS_DIR / "bench_fdtd.png", dpi=150)
     plt.close(fig)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
@@ -538,7 +538,7 @@ def main():
     ax2.set_title("Neural Surrogates (POD-DeepONet & HergNet)")
     ax2.legend()
     plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "bench_ultra_gemm_surrogate.png", dpi=150)
+    plt.savefig(RESULTS_DIR / "bench_surrogates.png", dpi=150)
     plt.close(fig)
 
     fig, ax = plt.subplots(figsize=(7, 4.5))
@@ -554,7 +554,7 @@ def main():
     ax.set_title("Unstructured 3D FEM & BVH8 + BTM Raytracing")
     ax.legend()
     plt.tight_layout()
-    plt.savefig(RESULTS_DIR / "bench_ultra_multiphysics.png", dpi=150)
+    plt.savefig(RESULTS_DIR / "bench_multiphysics.png", dpi=150)
     plt.close(fig)
 
 

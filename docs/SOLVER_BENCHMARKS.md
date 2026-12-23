@@ -1,16 +1,16 @@
-# WaveRattle v3.0 技术报告
+# WaveRattle v0.1.0 多物理场与核心算子基准报告
 
 ## 1. 系统架构与形式化验证边界
 
-WaveRattle v3.0 将全部声学与多物理场求解能力整合为单一可执行二进制 `//crates/waverattle:waverattle` 与单一 Python 接口 `WaveRattle`（[python/waverattle/engine.py](../python/waverattle/engine.py)）：
+WaveRattle v0.1.0 将全部声学与多物理场求解能力整合为单一可执行二进制 `//crates/waverattle:waverattle` 与单一 Python 接口 `WaveRattle`（[python/waverattle/engine.py](../python/waverattle/engine.py)）：
 
-- 统一二进制 `//crates/waverattle:waverattle`（[crates/waverattle/src/main.rt](../crates/waverattle/src/main.rt)）：通过 [crates/waverattle_kernels/src/lib.rt](../crates/waverattle_kernels/src/lib.rt) 接入 `//native:waverattle_cc`（AVX-512 + OpenMP + CUDA / `cuDSS` 动态加载桥接），在 Rattle 条件证明下声明 `wr_cuda_available`、`wr_cuda_cudss_available` 与 `wr_serve_binary_ipc` 三条外部公理，二进制内含 `2038` 条 `%zmm` 指令，同时支持 `--define=kernel=avx512` 与 `--define=kernel=avx2` 编译；`waverattle info` 实测输出 `waverattle v3.0 (AVX-512 + OpenMP + CUDA=1 + cuDSS=1)`（[VERIFICATION.md](VERIFICATION.md)）。
+- 统一二进制 `//crates/waverattle:waverattle`（[crates/waverattle/src/main.rt](../crates/waverattle/src/main.rt)）：通过 [crates/waverattle_kernels/src/lib.rt](../crates/waverattle_kernels/src/lib.rt) 接入 `//native:waverattle_cc`（AVX-512 + OpenMP + CUDA / `cuDSS` 动态加载桥接），在 Rattle 条件证明下声明 `wr_cuda_available`、`wr_cuda_cudss_available` 与 `wr_serve_binary_ipc` 三条外部公理，二进制内含 `2038` 条 `%zmm` 指令，同时支持 `--define=kernel=avx512` 与 `--define=kernel=avx2` 编译；`waverattle info` 实测输出 `waverattle v0.1.0 (AVX-512 + OpenMP + CUDA=1 + cuDSS=1)`（[VERIFICATION.md](VERIFICATION.md)）。
 - 独立形式化汇编包 `//crates/wave_avx512_asm`（[crates/wave_avx512_asm/src/lib.rt](../crates/wave_avx512_asm/src/lib.rt)）保留在工作区中，通过 `bazel test --define=kernel=avx512 //crates/...` 验证全部形式化合约与定理。
 - 统一网格与场量读写模块（[python/waverattle/mesh_io.py](../python/waverattle/mesh_io.py)）支持 `.obj`、ASCII 与二进制 `.stl`、Gmsh `.msh` v2.2 与 v4.1（节点、三角形、四面体）读取以及传统 ASCII `.vtk` 非结构化网格与复声压场导出。
 
 ## 2. 物理求解能力与 21 项验证测试
 
-在配备 `cuDSS` 的 Linux 测试服务器上通过 `pytest -v tests/` 全部 21 项物理与大规模算例验证（[tests/test_physics_accuracy.py](../tests/test_physics_accuracy.py) 与 [tests/test_multiphysics_ultra.py](../tests/test_multiphysics_ultra.py)）：
+在配备 `cuDSS` 的 Linux 测试服务器上通过 `pytest -v tests/` 全部 21 项物理与大规模算例验证（[tests/test_physics_accuracy.py](../tests/test_physics_accuracy.py) 与 [tests/test_multiphysics.py](../tests/test_multiphysics.py)）：
 
 1. 三维规则腔体 Helmholtz 频域模态与 FDTD（7 点、27 点 IWB）模态频率对比解析解。
 2. 自由场 PML 辐射衰减，以及三维交错网格 CFS-CPML 边界反射抑制大于 `45 dB`。
@@ -35,7 +35,7 @@ WaveRattle v3.0 将全部声学与多物理场求解能力整合为单一可执�
 
 ## 3. 性能实测结果（64 核 Intel Xeon Gold 6530 + NVIDIA GeForce RTX 5090 32GB）
 
-全部数值取热身后的中位数（CFL 数统一为 $\lambda^2 = 0.25$，GPU 计时经过同步，数据来源 [summary_ultra.json](../benchmarks/results/summary_ultra.json)）：
+全部数值取热身后的中位数（CFL 数统一为 $\lambda^2 = 0.25$，GPU 计时经过同步，数据来源 [solvers_summary.json](../benchmarks/results/solvers_summary.json)）：
 
 ### 3.1 三维 FDTD（7 点与 27 点 IWB）
 

@@ -1,4 +1,4 @@
-#include "wave_ultra_api.h"
+#include "waverattle_api.h"
 
 #include <cstdio>
 #include <cstring>
@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
 #else
         const char* omp = "SingleThread";
 #endif
-        std::printf("waverattle v3.0 (%s + %s + CUDA=%d + cuDSS=%d)\n", simd, omp, gpu, dss);
+        std::printf("waverattle v0.1.0 (%s + %s + CUDA=%d + cuDSS=%d)\n", simd, omp, gpu, dss);
         return 0;
     }
     if (std::strcmp(cmd, "verify-self") == 0) {

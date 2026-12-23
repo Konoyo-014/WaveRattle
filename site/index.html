@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WaveRattle — Interactive Spatial Audio &amp; Acoustic Engine Showcase</title>
+  <meta name="description" content="50,000 furnished-room full-wave RIRs in 13s. Personalized 3D human-ear HRTF in under 5 min. C++17, AVX-512, CUDA, cuDSS, and Rattle/AnTT." />
+  <meta property="og:title" content="WaveRattle v0.1.0 — Formally Verified Multiphysics Acoustic Engine" />
+  <meta property="og:description" content="Listen to real WaveRattle binaural room impulse responses and explore HUTUBS HRTF & 50k spatial audio benchmarks." />
+  <meta property="og:image" content="assets/social_preview.png" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #162033;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #22d3ee;
+      --teal: #14b8a6;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    .hero { padding: 36px 0 28px; border-bottom: 1px solid var(--border); }
+    .hero img {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .hero-copy { text-align: center; margin-top: 24px; }
+    .hero-copy h1 { font-size: 1.55rem; font-weight: 600; color: #f8fafc; }
+    .hero-copy p { color: var(--muted); max-width: 720px; margin: 10px auto 0; }
+    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+    .btn {
+      display: inline-block;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--cyan); text-decoration: none; }
+    .btn-primary { background: linear-gradient(135deg, #0891b2, #0d9488); border: none; color: #fff; }
+    section { padding: 48px 0; border-bottom: 1px solid var(--border); }
+    h2 { font-size: 1.5rem; margin-bottom: 8px; color: #f8fafc; }
+    .subtitle { color: var(--muted); margin-bottom: 24px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .metric-val { font-size: 1.85rem; font-weight: 700; color: var(--cyan); }
+    .metric-val.amber { color: var(--amber); }
+    .metric-label { font-size: 0.9rem; color: var(--muted); margin-top: 4px; }
+    .audio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+    .audio-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .audio-card.featured { border-color: rgba(34, 211, 238, 0.55); background: #0f1c2e; }
+    .badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      color: var(--amber);
+      margin-bottom: 10px;
+    }
+    .badge.cyan { background: rgba(34, 211, 238, 0.15); color: var(--cyan); }
+    .audio-card h3 { font-size: 1.05rem; margin-bottom: 6px; }
+    .audio-card p { font-size: 0.88rem; color: var(--muted); margin-bottom: 14px; }
+    audio { width: 100%; height: 40px; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; }
+    @media (max-width: 600px) { .gallery { grid-template-columns: 1fr; } }
+    figure {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    figure img { width: 100%; display: block; background: #fff; }
+    figcaption { padding: 12px 16px; font-size: 0.86rem; color: var(--muted); }
+    pre {
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      overflow-x: auto;
+      font-size: 0.86rem;
+      color: #e2e8f0;
+      position: relative;
+    }
+    .copy-btn {
+      float: right;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--cyan); }
+    footer { padding: 28px 0 40px; color: var(--muted); font-size: 0.88rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <img src="assets/banner.png" alt="WaveRattle Banner" />
+      <div class="hero-copy">
+        <h1>50,000 furnished-room full-wave RIRs in 13 seconds &nbsp;&middot;&nbsp; Personalized 3D HRTF in under 5 minutes</h1>
+        <p>Unified acoustic and multiphysics simulation combining Rattle/AnTT formal specifications, AVX-512 / AVX2 + OpenMP CPU kernels, and CUDA + cuDSS GPU acceleration.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/Konoyo-014/WaveRattle">View on GitHub</a>
+          <a class="btn" href="https://github.com/Konoyo-014/WaveRattle/releases/tag/v0.1.0">Release v0.1.0</a>
+          <a class="btn" href="#demo">Listen to Demo</a>
+          <a class="btn" href="#quickstart">Quick Start</a>
+        </div>
+      </div>
+    </header>
+
+    <section id="highlights">
+      <div class="grid-4">
+        <div class="card">
+          <div class="metric-val">13.27 s</div>
+          <div class="metric-label">50,000 full-audio hybrid-wave RIRs on 54,784-tri <code>Office_idx_2</code> (3,766.9 RIR/s)</div>
+        </div>
+        <div class="card">
+          <div class="metric-val amber">11.06%</div>
+          <div class="metric-label">RT60 error on 129,500-tri <code>Apartments_idx_34</code> (0.377 s, #1 vs all baselines)</div>
+        </div>
+        <div class="card">
+          <div class="metric-val">295.3 s</div>
+          <div class="metric-label">Full 100-freq, 440-dir HUTUBS <code>pp1</code> FP64 BEM HRTF (2.66&times; vs NumCalc 64C)</div>
+        </div>
+        <div class="card">
+          <div class="metric-val amber">0.141 dB</div>
+          <div class="metric-label">Rigid-sphere spectral distortion vs exact Mie analytical theory (0.643 s GPU)</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo">
+      <h2>Interactive Binaural Audio Showcase</h2>
+      <p class="subtitle">Put on headphones and A/B compare the dry synthetic phrase with the render convolved through WaveRattle's coupled <code>Office_idx_2</code> (54,784 tris) hybrid-wave FOA RIR + HUTUBS <code>pp1</code> personalized HRTF (<code>44.1 kHz</code>).</p>
+      <div class="audio-grid">
+        <div class="audio-card">
+          <span class="badge cyan">Reference Dry</span>
+          <h3>Dry Acoustic Phrase</h3>
+          <p>Synthetic plucked arpeggio + transient woodblock clicks with zero room reflections or head-shadow cues.</p>
+          <audio controls preload="metadata" src="audio/dry_signal.wav"></audio>
+        </div>
+        <div class="audio-card featured">
+          <span class="badge">Use Headphones</span>
+          <h3>WaveRattle Personalized 3D BRIR</h3>
+          <p>Same phrase convolved with the coupled WaveRattle hybrid-wave room RIR + FP64 BEM personalized <code>pp1</code> HRTF.</p>
+          <audio controls preload="metadata" src="audio/waverattle_personalized_brir_demo.wav"></audio>
+        </div>
+        <div class="audio-card">
+          <span class="badge cyan">Raw Impulse</span>
+          <h3>Coupled BRIR Waveform</h3>
+          <p>Direct stereo binaural room impulse response (<code>RT60_L=0.301s</code>, <code>RT60_R=0.347s</code>, <code>ILD=-1.07 dB</code>).</p>
+          <audio controls preload="metadata" src="audio/brir_impulse.wav"></audio>
+        </div>
+      </div>
+    </section>
+
+    <section id="results">
+      <h2>Verified Benchmark Gallery</h2>
+      <p class="subtitle">All figures are generated directly from verified JSON/NPZ outputs in <code>benchmarks/results/</code> on Xeon Platinum 8336C (64C) + NVIDIA A800 80GB PCIe.</p>
+      <div class="gallery">
+        <figure>
+          <img src="figures/fig1_hrtf_ear_mesh_and_wavefield.png" alt="HUTUBS pp1 Pinna Wavefield" />
+          <figcaption>HUTUBS <code>pp1</code> head &amp; ear mesh and full-wave FP64 Burton-Miller BEM surface pressure at 4, 8, and 12 kHz.</figcaption>
+        </figure>
+        <figure>
+          <img src="figures/fig2_hrtf_accuracy_curves.png" alt="HRTF Accuracy Curves" />
+          <figcaption>HRTF frequency response comparison against anechoic measurements across four HUTUBS subjects.</figcaption>
+        </figure>
+        <figure>
+          <img src="figures/fig4_room_mesh_and_rir_comparison.png" alt="Apartments_idx_34 RIR & EDC" />
+          <figcaption><code>Apartments_idx_34</code> (129,500 tris) plan view, early RIR waveform, and Schroeder energy decay curve.</figcaption>
+        </figure>
+        <figure>
+          <img src="figures/fig6_spatial50k_throughput_speedup.png" alt="50,000-RIR Throughput" />
+          <figcaption>50,000 full-audio RIR throughput (3,766.9 RIR/s GPU) and mesh-complexity scaling from 12 to 54,784 triangles.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <h2>Quick Start</h2>
+      <p class="subtitle">Build the portable CPU engine with CMake in under a minute (add <code>bash scripts/build_cuda.sh</code> for NVIDIA GPU + cuDSS acceleration).</p>
+      <pre><button class="copy-btn" onclick="copyText('cmd-install', this)">Copy</button><code id="cmd-install">git clone https://github.com/Konoyo-014/WaveRattle.git
+cd WaveRattle
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DWAVERATTLE_SIMD=AVX2
+cmake --build build -j
+pip install -e ".[dev]"
+python -m waverattle info</code></pre>
+      <h2 style="margin-top:28px;">Citation</h2>
+      <pre><button class="copy-btn" onclick="copyText('cmd-bibtex', this)">Copy</button><code id="cmd-bibtex">@software{you2026waverattle,
+  title   = {WaveRattle: A Formally Verified, AVX-512 and CUDA/cuDSS-Accelerated Multiphysics Acoustic Engine},
+  author  = {You, Yuhuan},
+  version = {0.1.0},
+  year    = {2026},
+  url     = {https://github.com/Konoyo-014/WaveRattle}
+}</code></pre>
+    </section>
+
+    <footer>
+      WaveRattle v0.1.0 &middot; Apache License 2.0 &middot; Built by <a href="https://github.com/Konoyo-014">Yuhuan You (Konoyo-014)</a>
+    </footer>
+  </div>
+  <script>
+    function copyText(id, btn) {
+      const text = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = prev, 1500);
+      });
+    }
+  </script>
+</body>
+</html>

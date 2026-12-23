@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  cpu-build-and-test:
+  linux-x86_64:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,10 +31,54 @@ jobs:
       - name: Install Python package
         run: pip install -e ".[dev]"
 
+      - name: Print runtime info
+        env:
+          WAVERATTLE_BIN: ${{ github.workspace }}/build/waverattle
+        run: python -m waverattle info
+
       - name: Run CPU-only physics verification tests
         env:
           WAVERATTLE_BIN: ${{ github.workspace }}/build/waverattle
-        run: pytest -v -m "not gpu and not slow and not rattle_cli" tests/test_multiphysics_ultra.py
+        run: pytest -v -m "not gpu and not slow and not rattle_cli" tests/test_multiphysics.py
+
+      - name: Run self-contained examples
+        env:
+          WAVERATTLE_BIN: ${{ github.workspace }}/build/waverattle
+        run: |
+          python examples/01_room_hybrid_rir.py
+          python examples/02_sphere_hrtf_bem.py
+          python examples/03_multiphysics_fem_eigenmodes.py
+
+  macos-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build WaveRattle (Portable arm64)
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DWAVERATTLE_SIMD=PORTABLE
+          cmake --build build -j
+          ./build/waverattle info
+
+      - name: Install Python package
+        run: pip install -e ".[dev]"
+
+      - name: Print runtime info
+        env:
+          WAVERATTLE_BIN: ${{ github.workspace }}/build/waverattle
+        run: python -m waverattle info
+
+      - name: Run fast portable physics tests
+        env:
+          WAVERATTLE_BIN: ${{ github.workspace }}/build/waverattle
+        run: pytest -v -k "test_2b or test_8 or test_10 or test_12 or test_18" tests/test_multiphysics.py
 
       - name: Run self-contained examples
         env:

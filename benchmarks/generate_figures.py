@@ -11,11 +11,11 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parents[1]
 P1_DIR = os.environ.get(
     "P1_OUT_ROOT",
-    str(REPO_ROOT / "benchmarks" / "results" / "project1_hrtf"),
+    str(REPO_ROOT / "benchmarks" / "results" / "hrtf"),
 )
 P2_DIR = os.environ.get(
     "P2_OUT_ROOT",
-    str(REPO_ROOT / "benchmarks" / "results" / "project2_spatial50k"),
+    str(REPO_ROOT / "benchmarks" / "results" / "spatial_rir"),
 )
 FIG_DIR = os.environ.get(
     "FIG_OUT_ROOT",
@@ -29,7 +29,9 @@ plt.rcParams.update({
     "axes.titlesize": 11,
     "axes.labelsize": 10,
     "axes.grid": True,
-    "grid.alpha": 0.28,
+    "grid.alpha": 0.25,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
 })
 
 
@@ -73,7 +75,7 @@ def make_fig1(p1_sum: dict) -> None:
         ax.set_ylabel("Z (cm)")
         plt.colorbar(sc, ax=ax, shrink=0.78, label="SPL (dB rel.)")
 
-    fig.suptitle("Project 1: Real Human Head & Ear Mesh (HUTUBS pp1) and BEM Surface Pressure Wavefields", y=1.02)
+    fig.suptitle("Personalized 3D HRTF: Human Head & Pinna Mesh and BEM Surface Wavefields (HUTUBS pp1)", y=1.02)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG_DIR, "fig1_hrtf_ear_mesh_and_wavefield.png"), bbox_inches="tight")
     plt.close(fig)
@@ -135,7 +137,7 @@ def make_fig2(p1_sum: dict) -> None:
     axes[2].set_title("4 HUTUBS Subjects Accuracy Summary")
     axes[2].legend(fontsize=7.8)
 
-    fig.suptitle("Project 1: Personalized HRTF Accuracy vs Anechoic Measurements & Best Baselines", y=1.02)
+    fig.suptitle("Personalized 3D HRTF: Frequency Response & Spectral Distortion vs. Anechoic Measurements", y=1.02)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG_DIR, "fig2_hrtf_accuracy_curves.png"), bbox_inches="tight")
     plt.close(fig)
@@ -178,7 +180,7 @@ def make_fig3(p1_sum: dict) -> None:
     axes[1].set_title("BEM Mesh-Size Scaling (2k - 20k tris)")
     axes[1].legend(fontsize=8)
 
-    fig.suptitle("Project 1: Personalized HRTF Speedup & Mesh-Size Scaling", y=1.02)
+    fig.suptitle("Personalized 3D HRTF: Solver Runtime Comparison & Mesh-Size Scaling (2k–20k Tris)", y=1.02)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG_DIR, "fig3_hrtf_speedup_and_scaling.png"), bbox_inches="tight")
     plt.close(fig)
@@ -223,7 +225,7 @@ def make_fig4(p2_sum: dict) -> None:
     axes[2].set_title("Schroeder EDC Comparison")
     axes[2].legend(fontsize=8)
 
-    fig.suptitle("Project 2: Real Furnished Room Mesh & Impulse Response Comparison", y=1.02)
+    fig.suptitle("Furnished Multi-Room Acoustics: Apartments_idx_34 Geometry, Early RIR & Schroeder EDC", y=1.02)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG_DIR, "fig4_room_mesh_and_rir_comparison.png"), bbox_inches="tight")
     plt.close(fig)
@@ -275,7 +277,7 @@ def make_fig5(p2_sum: dict) -> None:
     axes[2].set_title(f"Apartments {apt_entry['faces']/1000:.1f}k tris: All vs Non-LOS")
     axes[2].legend(fontsize=8)
 
-    fig.suptitle("Project 2: ISO 3382-1 Accuracy Across Measured & Complex Furnished Rooms", y=1.02)
+    fig.suptitle("Room Acoustics Accuracy (ISO 3382-1): Measured Rooms & Complex Furnished Meshes", y=1.02)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG_DIR, "fig5_room_iso3382_accuracy.png"), bbox_inches="tight")
     plt.close(fig)
@@ -328,7 +330,7 @@ def make_fig6(p2_sum: dict) -> None:
     axes[1].set_title(f"Mesh-Complexity Scaling ({min(nt)} -> {max(nt)/1000:.1f}k tris)")
     axes[1].legend(fontsize=7.8)
 
-    fig.suptitle("Project 2: 50,000 Full-Audio RIR Throughput & Mesh-Complexity Scaling", y=1.02)
+    fig.suptitle("50,000 Full-Audio Hybrid-Wave RIR Throughput & Mesh-Complexity Scaling", y=1.02)
     fig.tight_layout()
     fig.savefig(os.path.join(FIG_DIR, "fig6_spatial50k_throughput_speedup.png"), bbox_inches="tight")
     plt.close(fig)
@@ -336,9 +338,9 @@ def make_fig6(p2_sum: dict) -> None:
 
 def main() -> None:
     os.makedirs(FIG_DIR, exist_ok=True)
-    with open(os.path.join(P1_DIR, "project1_summary.json")) as f:
+    with open(os.path.join(P1_DIR, "summary.json")) as f:
         p1_sum = json.load(f)
-    with open(os.path.join(P2_DIR, "project2_summary.json")) as f:
+    with open(os.path.join(P2_DIR, "summary.json")) as f:
         p2_sum = json.load(f)
     make_fig1(p1_sum)
     make_fig2(p1_sum)

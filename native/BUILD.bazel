@@ -15,7 +15,7 @@ cc_library(
     ],
     hdrs = [
         "omp_compat.h",
-        "wave_ultra_api.h",
+        "waverattle_api.h",
     ],
     copts = select({
         "//:is_wide": [

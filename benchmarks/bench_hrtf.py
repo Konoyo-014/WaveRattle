@@ -38,7 +38,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_ROOT = os.environ.get("HUTUBS_ROOT", str(REPO_ROOT / "data" / "hutubs"))
 OUT_ROOT = os.environ.get(
     "P1_OUT_ROOT",
-    str(REPO_ROOT / "benchmarks" / "results" / "project1_hrtf"),
+    str(REPO_ROOT / "benchmarks" / "results" / "hrtf"),
 )
 TMP_ROOT = tempfile.gettempdir()
 NUMCALC_BIN = os.environ.get("NUMCALC_BIN", shutil.which("NumCalc") or "NumCalc")
@@ -560,12 +560,12 @@ def _run_all(eng: WaveRattle) -> None:
         "mesh_scaling": [],
     }
 
-    print("[Project 1] Running Analytical Rigid Sphere (5,120 tris) cross-check...")
+    print("[HRTF] Running Analytical Rigid Sphere (5,120 tris) cross-check...")
     summary["analytical_sphere"] = run_analytical_sphere(eng)
     print("  Sphere results:", summary["analytical_sphere"])
 
     for s_idx, sub in enumerate(SUBJECTS):
-        print(f"\n[Project 1] Processing HUTUBS {sub} ({s_idx+1}/{len(SUBJECTS)})...")
+        print(f"\n[HRTF] Processing HUTUBS {sub} ({s_idx+1}/{len(SUBJECTS)})...")
         m_info = prepare_hutubs_mesh(sub, target_faces=14000)
         mesh = m_info["mesh"]
         verts = np.asarray(mesh.vertices, dtype=np.float64)
@@ -774,7 +774,7 @@ def _run_all(eng: WaveRattle) -> None:
         summary["subjects"][sub] = sub_rec
 
     # Mesh-size scaling sweep on pp1 (2k, 5k, 10k, 15k, 20k)
-    print("\n[Project 1] Running mesh-size scaling sweep on pp1 (2k..20k tris)...")
+    print("\n[HRTF] Running mesh-size scaling sweep on pp1 (2k..20k tris)...")
     sm1 = sofar.read_sofa(os.path.join(DATA_ROOT, "HRIRs", "pp1_HRIRs_measured.sofa"))
     pts_sc = sph_to_cart_hutubs(sm1.SourcePosition[:, 0], sm1.SourcePosition[:, 1], sm1.SourcePosition[:, 2])
     f_sc = np.array([1000.0, 4000.0, 8000.0], dtype=np.float64)
@@ -820,9 +820,9 @@ def _run_all(eng: WaveRattle) -> None:
         summary["mesh_scaling"].append(row)
         print(" ", row)
 
-    with open(os.path.join(OUT_ROOT, "project1_summary.json"), "w") as jf:
+    with open(os.path.join(OUT_ROOT, "summary.json"), "w") as jf:
         json.dump(summary, jf, indent=2)
-    print("\n[Project 1] DONE! Summary written to", os.path.join(OUT_ROOT, "project1_summary.json"))
+    print("\n[HRTF] DONE! Summary written to", os.path.join(OUT_ROOT, "summary.json"))
 
 
 if __name__ == "__main__":

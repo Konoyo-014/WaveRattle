@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a bug, numerical discrepancy, or build failure in WaveRattle
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear summary of what happened and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Exact command, script, or input parameters to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: OS, CPU/GPU, build method (CMake/Bazel), and output of `python -m waverattle info`.
+    validations:
+      required: true

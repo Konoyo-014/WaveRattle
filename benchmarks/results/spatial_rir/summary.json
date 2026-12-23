@@ -535,7 +535,7 @@
     }
   ],
   "2d_unified_brir": {
-    "wav_path": "benchmarks/results/project2_spatial50k/waverattle_personalized_brir.wav",
+    "wav_path": "benchmarks/results/spatial_rir/waverattle_personalized_brir.wav",
     "fs": 44100,
     "rt60_l_s": 0.3009089033905134,
     "rt60_r_s": 0.3472728465546333,

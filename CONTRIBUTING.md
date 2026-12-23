@@ -10,7 +10,7 @@ Thank you for your interest in contributing to WaveRattle.
 cmake -B build -DCMAKE_BUILD_TYPE=Release -DWAVERATTLE_SIMD=AVX2
 cmake --build build -j
 pip install -e ".[dev]"
-./build/waverattle info
+python -m waverattle info
 ```
 
 For NVIDIA GPU and `cuDSS` support, compile `native/libwave_cuda.so`:
@@ -31,18 +31,18 @@ bazel test  --define=kernel=avx512 //crates/...
 
 ## Running Tests
 
-- Full suite (requires the Rattle-built binary and CUDA/cuDSS):
+- Full suite (requires the Rattle-built binary and CUDA/`cuDSS`):
   ```bash
   pytest -v tests/
   ```
 - Fast CPU-only suite (matches GitHub Actions CI):
   ```bash
   WAVERATTLE_BIN=$PWD/build/waverattle \
-    pytest -v -m "not gpu and not slow and not rattle_cli" tests/test_multiphysics_ultra.py
+    pytest -v -m "not gpu and not slow and not rattle_cli" tests/test_multiphysics.py
   ```
 
 ## Pull Request Guidelines
 
 - Keep physics verification tolerances strict; do not skip or weaken assertions to make failing tests pass.
-- Ensure new C++ code compiles cleanly with `-Wall` and avoids non-portable compiler assumptions when OpenMP or x86 SIMD is unavailable.
+- Ensure new C++ code compiles cleanly with `-Wall` and handles hosts without OpenMP or x86 SIMD.
 - Run the relevant unit tests and example scripts before opening a pull request.
