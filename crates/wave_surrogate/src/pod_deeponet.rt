@@ -1,0 +1,67 @@
+// Sub-millisecond AVX-512 POD-DeepONet Inference Kernel
+#![dialect(Rust)]
+
+use std::thread;
+use crate::simd_ops::saxpy_f32x16;
+use crate::wrnn::{WrnnModel, eval_mlp};
+
+pub fn infer_pod_single(model: &WrnnModel, params: &[f32]) -> Vec<f32> {
+    let coeff = eval_mlp(&model.layers, params, false);
+    let r = model.aux_dim;
+    let n = model.n_pts;
+
+    let mut out_re = model.mean_real.clone();
+    let mut out_im = model.mean_imag.clone();
+
+    let mut k: usize = 0;
+    while k < r {
+        let base = k * n;
+        if base + n <= model.pod_real.len() && base + n <= model.pod_imag.len() && out_re.len() == n && out_im.len() == n {
+            saxpy_f32x16(&mut out_re, &model.pod_real[base..base + n], coeff[k]);
+            saxpy_f32x16(&mut out_im, &model.pod_imag[base..base + n], coeff[r + k]);
+        }
+        k += 1;
+    }
+
+    let mut out = vec![0.0f32; n * 2];
+    let mut p: usize = 0;
+    while p < n {
+        out[2 * p] = out_re[p];
+        out[2 * p + 1] = out_im[p];
+        p += 1;
+    }
+    out
+}
+
+pub fn infer_pod_batch(model: &WrnnModel, params_batch: &[f32], batch: usize, threads: usize) -> Vec<f32> {
+    let per = model.n_pts * 2;
+    let mut out = vec![0.0f32; batch * per];
+    infer_pod_chunk(model, params_batch, batch, &mut out, threads);
+    out
+}
+
+fn infer_pod_chunk(model: &WrnnModel, params_batch: &[f32], batch: usize, out: &mut [f32], threads: usize) {
+    let per = model.n_pts * 2;
+    let in_d = model.in_dim;
+    if batch == 0 {
+        return;
+    }
+    if batch == 1 || threads <= 1 {
+        let mut b: usize = 0;
+        while b < batch {
+            let res = infer_pod_single(model, &params_batch[b * in_d..(b + 1) * in_d]);
+            out[b * per..(b + 1) * per].copy_from_slice(&res);
+            b += 1;
+        }
+        return;
+    }
+    let mid = batch / 2;
+    let t_left = threads / 2;
+    let t_right = threads - t_left;
+    let (p_left, p_right) = params_batch.split_at(mid * in_d);
+    let (o_left, o_right) = out.split_at_mut(mid * per);
+    thread::join(
+        move || infer_pod_chunk(model, p_left, mid, o_left, t_left),
+        move || infer_pod_chunk(model, p_right, batch - mid, o_right, t_right),
+    );
+}

@@ -1,0 +1,19 @@
+// Plain-Rattle verified geometric acoustics helpers (channel count & energy attenuation).
+
+/// Verified Ambisonics channel count (order + 1)^2 <= 16 for order 0..=3.
+#[inline(always)]
+#[total]
+pub fn geo_ambisonics_channels(order: usize) -> usize
+    requires { order ≤ 3 }
+    ensures { result ≡ (order + 1) * (order + 1) × result ≤ 16 }
+{
+    (order + 1) * (order + 1)
+}
+
+/// Verified passive reflection energy attenuation: e_out = e_in * (1 - alpha_clamped).
+#[inline(always)]
+#[never_panics]
+pub fn attenuate_energy(energy: f32, absorption: f32) -> f32 {
+    let refl = (1.0f32 - absorption).max(0.0f32).min(1.0f32);
+    energy * refl
+}

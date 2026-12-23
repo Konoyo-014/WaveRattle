@@ -1,0 +1,146 @@
+{
+  "cuda_device": "cuda:4",
+  "fdtd": [
+    {
+      "grid": "100x100x100",
+      "scheme": "std7",
+      "steps": 500,
+      "wr_cpu_s": 0.036232359,
+      "wr_cpu_ipc_s": 0.03640197403728962,
+      "wr_gpu_s": 0.015369215965270997,
+      "wr_gpu_ipc_s": 0.01597229577600956,
+      "cpp_omp_s": 0.090537034,
+      "torch_gpu_s": 0.040568651631474495,
+      "numba_cpu_s": 3.2038057167083025
+    },
+    {
+      "grid": "100x100x100",
+      "scheme": "iwb27",
+      "steps": 500,
+      "wr_cpu_s": 0.047508929,
+      "wr_cpu_ipc_s": 0.04755557142198086,
+      "wr_gpu_s": 0.02149788856506348,
+      "wr_gpu_ipc_s": 0.022339941933751106,
+      "cpp_omp_s": 0.082245832,
+      "torch_gpu_s": 0.04098064638674259,
+      "numba_cpu_s": null
+    },
+    {
+      "grid": "160x128x96",
+      "scheme": "std7",
+      "steps": 500,
+      "wr_cpu_s": 0.063376444,
+      "wr_cpu_ipc_s": 0.06604012660682201,
+      "wr_gpu_s": 0.01535865592956543,
+      "wr_gpu_ipc_s": 0.01603226736187935,
+      "cpp_omp_s": 0.098110788,
+      "torch_gpu_s": 0.07852776907384396,
+      "numba_cpu_s": null
+    },
+    {
+      "grid": "160x128x96",
+      "scheme": "iwb27",
+      "steps": 500,
+      "wr_cpu_s": 0.080452325,
+      "wr_cpu_ipc_s": 0.08274653553962708,
+      "wr_gpu_s": 0.02151260757446289,
+      "wr_gpu_ipc_s": 0.022401368245482445,
+      "cpp_omp_s": 0.126975916,
+      "torch_gpu_s": 0.07902046293020248,
+      "numba_cpu_s": null
+    },
+    {
+      "grid": "256x256x128",
+      "scheme": "std7",
+      "steps": 200,
+      "wr_cpu_s": 0.114748456,
+      "wr_cpu_ipc_s": 0.12057057023048401,
+      "wr_gpu_s": 0.010239647865295411,
+      "wr_gpu_ipc_s": 0.01103990338742733,
+      "cpp_omp_s": 0.173734989,
+      "torch_gpu_s": 0.13236095942556858,
+      "numba_cpu_s": null
+    },
+    {
+      "grid": "256x256x128",
+      "scheme": "iwb27",
+      "steps": 200,
+      "wr_cpu_s": 0.15194115,
+      "wr_cpu_ipc_s": 0.15814699232578278,
+      "wr_gpu_s": 0.029045055389404297,
+      "wr_gpu_ipc_s": 0.030078139156103134,
+      "cpp_omp_s": 0.249364034,
+      "torch_gpu_s": 0.1337286215275526,
+      "numba_cpu_s": null
+    }
+  ],
+  "sgemm": [
+    {
+      "N": 1024,
+      "wr_cpu_s": 0.002964911,
+      "numpy_s": 0.0024499893188476562,
+      "wr_gpu_s": 6.815999746322632e-05,
+      "torch_gpu_s": 6.347894668579102e-05
+    },
+    {
+      "N": 2048,
+      "wr_cpu_s": 0.015410734,
+      "numpy_s": 0.011804625391960144,
+      "wr_gpu_s": 0.00026921600103378294,
+      "torch_gpu_s": 0.0002626311033964157
+    }
+  ],
+  "surrogates": [
+    {
+      "model": "POD-DeepONet",
+      "batch": 1,
+      "wr_cpu_s": 0.00011415749999999999,
+      "torch_cpu_1t_s": 0.00010572858154773712,
+      "wr_gpu_s": 0.000153439998626709,
+      "torch_gpu_s": 0.0001928148791193962
+    },
+    {
+      "model": "HergNet",
+      "batch": 1,
+      "wr_cpu_s": 0.000518238,
+      "torch_cpu_1t_s": 0.0010317134484648703,
+      "wr_gpu_s": 0.00011662400141358375,
+      "torch_gpu_s": 0.00036513451486825944
+    },
+    {
+      "model": "POD-DeepONet",
+      "batch": 64,
+      "wr_cpu_s": 0.001555752,
+      "torch_cpu_1t_s": 0.0006902298703789711,
+      "wr_gpu_s": 0.00016254399716854096,
+      "torch_gpu_s": 0.00018860505893826486
+    },
+    {
+      "model": "HergNet",
+      "batch": 64,
+      "wr_cpu_s": 0.030731525,
+      "torch_cpu_1t_s": 0.17220062039792539,
+      "wr_gpu_s": 0.0001481119990348816,
+      "torch_gpu_s": 0.00036946337670087817
+    }
+  ],
+  "multiphysics": {
+    "fem_nodes": 1170,
+    "fem_tets": 5184,
+    "wr_fem_p1_s": 0.159974512,
+    "scipy_fem_p1_s": 0.2567126490175724,
+    "wr_fem_eigen6_s": 0.102738945,
+    "wr_bem_320_3freq_s": 0.010692027,
+    "wr_bvh8_btm_s": 0.03101065,
+    "pyroomacoustics_s": 0.4889041893184185,
+    "fem_huge_nodes": 103823,
+    "fem_huge_tets": 584016,
+    "wr_fem_huge_cudss_s": 1.86451727,
+    "wr_bem_hmat_1280_s": 0.038157902,
+    "wr_bem_hmat_1280_comp": 0.9964355230331421,
+    "wr_bem_hmat_20480_ka10_s": 1.028339191,
+    "wr_bem_hmat_20480_comp": 0.18549785017967224
+  },
+  "cuda_available": true,
+  "cudss_available": true
+}

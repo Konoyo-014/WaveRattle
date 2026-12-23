@@ -1,0 +1,20 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+load("//:processor.bzl", "PROCESSOR")
+
+rattle_binary(
+    name = "waverattle",
+    axioms = ["waverattle_kernels"],
+    cc_deps = [],
+    o3 = True,
+    processor = PROCESSOR,
+    deps = [
+        "//crates/wave_core",
+        "//crates/wave_fdtd",
+        "//crates/wave_geo",
+        "//crates/wave_helmholtz",
+        "//crates/wave_spec",
+        "//crates/wave_surrogate",
+        "//crates/waverattle_kernels",
+        "@rattle//library/std",
+    ],
+)

@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "wave_spec",
+    deps = [
+        "@rattle//library/std",
+    ],
+)

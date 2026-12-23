@@ -1,0 +1,22 @@
+WaveRattle
+Copyright 2026 Yuhuan You (Konoyo-014)
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Third-party notices:
+
+1. Rattle / AnTT toolchain and AVX-512 verified assembly example
+   Source: https://github.com/anthropics/rattle
+   Copyright 2026 Anthropic PBC
+   License: Apache License, Version 2.0
+   Files derived from Rattle: crates/wave_avx512_asm/
+
+2. Benchmark datasets referenced by scripts in benchmarks/ are NOT redistributed
+   in this repository and remain subject to their respective upstream licenses:
+   - HUTUBS HRTF Database (TU Berlin, CC BY 4.0)
+   - TAU-SRIR_DB (Tampere University)
+   - Treble / Acoustic scene demo meshes

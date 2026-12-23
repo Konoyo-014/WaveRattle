@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+load("//:processor.bzl", "PROCESSOR")
+
+rattle_library(
+    name = "wave_avx512_asm",
+    processor = PROCESSOR,
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)

@@ -1,0 +1,68 @@
+// WRB1 binary float32 array I/O
+#![dialect(Rust)]
+
+use std::fs::File;
+use std::io::{Read, Write};
+
+pub fn read_all_bytes(path: &str) -> Vec<u8> {
+    let mut f = File::open(path).expect("failed to open file");
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 65536];
+    loop {
+        let n = f.read(&mut chunk).expect("read error");
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+    }
+    buf
+}
+
+pub fn write_all_bytes(path: &str, data: &[u8]) {
+    let mut f = File::create(path).expect("failed to create file");
+    let mut off: usize = 0;
+    while off < data.len() {
+        let n = f.write(&data[off..]).expect("write error");
+        off += n;
+    }
+}
+
+fn read_u32_le(b: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
+}
+
+pub fn read_wrb_f32(path: &str) -> (Vec<usize>, Vec<f32>) {
+    let b = read_all_bytes(path);
+    let ndim = read_u32_le(&b, 4) as usize;
+    let size = read_u32_le(&b, 8) as usize;
+    let mut shape = Vec::with_capacity(ndim);
+    let mut off: usize = 12;
+    let mut d: usize = 0;
+    while d < ndim {
+        shape.push(read_u32_le(&b, off) as usize);
+        off += 4;
+        d += 1;
+    }
+    let mut data = Vec::with_capacity(size);
+    let mut i: usize = 0;
+    while i < size {
+        let p = off + i * 4;
+        data.push(f32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]));
+        i += 1;
+    }
+    (shape, data)
+}
+
+pub fn write_wrb_f32(path: &str, shape: &[usize], data: &[f32]) {
+    let mut bytes = Vec::with_capacity(12 + shape.len() * 4 + data.len() * 4);
+    bytes.extend_from_slice(b"WRB1");
+    bytes.extend_from_slice(&(shape.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    for &s in shape {
+        bytes.extend_from_slice(&(s as u32).to_le_bytes());
+    }
+    for &v in data {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+    write_all_bytes(path, &bytes);
+}

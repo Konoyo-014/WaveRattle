@@ -1,0 +1,100 @@
+// Complex arithmetic for acoustic pressure & Helmholtz solvers (SIMD-ready).
+#![dialect(Rust)]
+
+use core::simd::prelude::*;
+
+#[derive(Clone, Copy, Default)]
+pub struct Complex64 {
+    pub re: f64,
+    pub im: f64,
+}
+
+impl Complex64 {
+    #[inline(always)]
+    pub fn new(re: f64, im: f64) -> Self {
+        Complex64 { re, im }
+    }
+
+    #[inline(always)]
+    pub fn add(self, o: Self) -> Self {
+        Complex64 { re: self.re + o.re, im: self.im + o.im }
+    }
+
+    #[inline(always)]
+    pub fn sub(self, o: Self) -> Self {
+        Complex64 { re: self.re - o.re, im: self.im - o.im }
+    }
+
+    #[inline(always)]
+    pub fn mul(self, o: Self) -> Self {
+        Complex64 {
+            re: self.re * o.re - self.im * o.im,
+            im: self.re * o.im + self.im * o.re,
+        }
+    }
+
+    #[inline(always)]
+    pub fn conj(self) -> Self {
+        Complex64 { re: self.re, im: -self.im }
+    }
+
+    #[inline(always)]
+    pub fn norm2(self) -> f64 {
+        self.re * self.re + self.im * self.im
+    }
+
+    #[inline(always)]
+    pub fn div(self, o: Self) -> Self {
+        let d = o.re * o.re + o.im * o.im;
+        Complex64 {
+            re: (self.re * o.re + self.im * o.im) / d,
+            im: (self.im * o.re - self.re * o.im) / d,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Complex32 {
+    pub re: f32,
+    pub im: f32,
+}
+
+impl Complex32 {
+    #[inline(always)]
+    pub fn new(re: f32, im: f32) -> Self {
+        Complex32 { re, im }
+    }
+
+    #[inline(always)]
+    pub fn mul(self, o: Self) -> Self {
+        Complex32 {
+            re: self.re * o.re - self.im * o.im,
+            im: self.re * o.im + self.im * o.re,
+        }
+    }
+
+    #[inline(always)]
+    pub fn add(self, o: Self) -> Self {
+        Complex32 { re: self.re + o.re, im: self.im + o.im }
+    }
+
+    #[inline(always)]
+    pub fn sub(self, o: Self) -> Self {
+        Complex32 { re: self.re - o.re, im: self.im - o.im }
+    }
+}
+
+/// 16-lane AVX-512 complex multiply-add: acc += a * b
+#[inline(always)]
+pub fn simd16_cmadd(
+    acc_re: f32x16,
+    acc_im: f32x16,
+    a_re: f32x16,
+    a_im: f32x16,
+    b_re: f32x16,
+    b_im: f32x16,
+) -> (f32x16, f32x16) {
+    let re = acc_re + (a_re * b_re - a_im * b_im);
+    let im = acc_im + (a_re * b_im + a_im * b_re);
+    (re, im)
+}

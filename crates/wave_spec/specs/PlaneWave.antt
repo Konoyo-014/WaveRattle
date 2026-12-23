@@ -1,0 +1,30 @@
+-- Formal Algebraic Proof of Plane-Wave Helmholtz Identity over ℝ
+-- For any unit direction (dx, dy, dz) with dx^2 + dy^2 + dz^2 = 1 and wavenumber k:
+-- - (d_xx + d_yy + d_zz) p = k^2 p, where d_{ii} p = - (k * d_i)^2 * p.
+
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use 𝟙, ◌*◌, ◌+◌
+from reals.Field.CompleteField use neg
+from reals.Field.FieldLaws use algebra, fold-rat, reify
+from reals.Solver.Linear use over
+from reals.Solver.Poly use alike
+from reals.Solver.Ring use ring
+from std.Path use ap, ◌∙◌, ◌≡◌
+
+pw_factor :
+    (k dx dy dz p : ℝ)
+    → neg (neg ((k * dx) * (k * dx) * p) + neg ((k * dy) * (k * dy) * p) + neg ((k * dz) * (k * dz) * p))
+      ≡ (k * k) * (dx * dx + dy * dy + dz * dz) * p
+pw_factor = over (algebra ℝ) 5 _ λ ρ. simp reify (ring (algebra ℝ) _ _ _ unfold alike in tt)
+
+pw_unit : (k p : ℝ) → (k * k) * 𝟙 * p ≡ (k * k) * p
+pw_unit = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) (ring (algebra ℝ) _ _ _ unfold alike in tt)
+
+pub plane_wave_helmholtz_algebra :
+    (k dx dy dz p : ℝ)
+    → dx * dx + dy * dy + dz * dz ≡ 𝟙
+    → neg (neg ((k * dx) * (k * dx) * p) + neg ((k * dy) * (k * dy) * p) + neg ((k * dz) * (k * dz) * p))
+      ≡ (k * k) * p
+plane_wave_helmholtz_algebra k dx dy dz p h_unit =
+    pw_factor k dx dy dz p ∙ ap (λ s. (k * k) * s * p) h_unit ∙ pw_unit k p

@@ -1,0 +1,94 @@
+// Verified 1D/2D/3D acoustic grid indexing with compile-time bounds proofs.
+
+pub const MAX_DIM: usize = 4096;
+pub const MAX_CELLS: usize = 268_435_456; // 256M cells
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct GridDims {
+    pub nx: usize,
+    pub ny: usize,
+    pub nz: usize,
+    ghost valid: {
+        3 ≤ nx × nx ≤ types.grid-MAX_DIM
+        × 3 ≤ ny × ny ≤ types.grid-MAX_DIM
+        × 3 ≤ nz × nz ≤ types.grid-MAX_DIM
+        × nx * ny * nz ≤ types.grid-MAX_CELLS
+    },
+}
+
+impl GridDims {
+    #[total]
+    pub fn new(nx: usize, ny: usize, nz: usize) -> Option<GridDims>
+        ensures {
+            elim result [
+                None ↦ ⊤ |
+                Some d ↦ d.nx ≡ nx × d.ny ≡ ny × d.nz ≡ nz
+            ]
+        }
+    {
+        if nx < 3 || nx > MAX_DIM || ny < 3 || ny > MAX_DIM || nz < 3 || nz > MAX_DIM {
+            return None;
+        }
+        let xy = nx * ny;
+        if xy > MAX_CELLS / nz {
+            return None;
+        }
+        Some(GridDims { nx, ny, nz })
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn stride_y(&self) -> usize
+        ensures { result ≡ self.now.nx }
+    {
+        self.nx
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn stride_z(&self) -> usize
+        ensures { result ≡ self.now.nx * self.now.ny }
+    {
+        self.nx * self.ny
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn total(&self) -> usize
+        ensures { result ≡ self.now.nx * self.now.ny * self.now.nz }
+    {
+        self.nx * self.ny * self.nz
+    }
+
+    #[inline(always)]
+    #[total]
+    pub fn idx(&self, x: usize, y: usize, z: usize) -> usize
+        requires { x < self.now.nx × y < self.now.ny × z < self.now.nz }
+        ensures { result ≡ z * (self.now.nx * self.now.ny) + y * self.now.nx + x × result < self.now.nx * self.now.ny * self.now.nz }
+    {
+        z * (self.nx * self.ny) + y * self.nx + x
+    }
+}
+
+/// Verified Ambisonics channel count (order + 1)^2 <= 16 for order 0..=3.
+#[inline(always)]
+#[total]
+pub fn ambisonics_channels(order: usize) -> usize
+    requires { order ≤ 3 }
+    ensures { result ≡ (order + 1) * (order + 1) × result ≤ 16 }
+{
+    (order + 1) * (order + 1)
+}
+
+#[test]
+fn test_grid_dims() {
+    if let Some(d) = GridDims::new(10, 12, 8) {
+        assert!(d.stride_y() == 10);
+        assert!(d.stride_z() == 120);
+        assert!(d.total() == 960);
+        assert!(d.idx(3, 4, 2) == 283);
+    }
+    assert!(ambisonics_channels(0) == 1);
+    assert!(ambisonics_channels(1) == 4);
+    assert!(ambisonics_channels(3) == 16);
+}

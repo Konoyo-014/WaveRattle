@@ -1,0 +1,66 @@
+// Plain-Rattle formally verified bounds-free 3D Helmholtz interior stencil kernel (f64x8 AVX-512).
+use core::simd::prelude::*;
+
+#[inline(always)]
+#[never_panics]
+pub fn helmholtz_row_verified(
+    nx: usize,
+    sy: usize,
+    sz: usize,
+    row: usize,
+    inv_dx2: f64,
+    diag_re: f64,
+    diag_im: f64,
+    x_re: &[f64],
+    x_im: &[f64],
+    y_re: &mut [f64],
+    y_im: &mut [f64],
+)
+    requires {
+        3 ≤ nx
+        × 1 ≤ sy
+        × sy ≤ sz
+        × sz ≤ row
+        × row + sz + nx ≤ length x_re.now
+        × row + sz + nx ≤ length x_im.now
+        × row + nx ≤ length y_re.old
+        × row + nx ≤ length y_im.old
+    }
+{
+    let v_inv = f64x8::splat(inv_dx2);
+    let d_re = 6.0f64 * inv_dx2 + diag_re;
+    let v_dre = f64x8::splat(d_re);
+    let v_dim = f64x8::splat(diag_im);
+    let limit = nx - 1;
+    let mut x: usize = 1;
+    while x < limit {
+        if x < 1 || limit - x < 8 {
+            break;
+        }
+        let i = row + x;
+        let xr = f64x8::from_slice(&x_re[i..i + 8]);
+        let xi = f64x8::from_slice(&x_im[i..i + 8]);
+        let sr = (f64x8::from_slice(&x_re[i - 1..i + 7]) + f64x8::from_slice(&x_re[i + 1..i + 9]))
+            + (f64x8::from_slice(&x_re[i - sy..i - sy + 8]) + f64x8::from_slice(&x_re[i + sy..i + sy + 8]))
+            + (f64x8::from_slice(&x_re[i - sz..i - sz + 8]) + f64x8::from_slice(&x_re[i + sz..i + sz + 8]));
+        let si = (f64x8::from_slice(&x_im[i - 1..i + 7]) + f64x8::from_slice(&x_im[i + 1..i + 9]))
+            + (f64x8::from_slice(&x_im[i - sy..i - sy + 8]) + f64x8::from_slice(&x_im[i + sy..i + sy + 8]))
+            + (f64x8::from_slice(&x_im[i - sz..i - sz + 8]) + f64x8::from_slice(&x_im[i + sz..i + sz + 8]));
+        let yr = v_dre * xr - v_dim * xi - v_inv * sr;
+        let yi = v_dre * xi + v_dim * xr - v_inv * si;
+        yr.copy_to_slice(&mut y_re[i..i + 8]);
+        yi.copy_to_slice(&mut y_im[i..i + 8]);
+        x += 8;
+    }
+    while x < limit {
+        if x < 1 {
+            break;
+        }
+        let i = row + x;
+        let sr = x_re[i - 1] + x_re[i + 1] + x_re[i - sy] + x_re[i + sy] + x_re[i - sz] + x_re[i + sz];
+        let si = x_im[i - 1] + x_im[i + 1] + x_im[i - sy] + x_im[i + sy] + x_im[i - sz] + x_im[i + sz];
+        y_re[i] = d_re * x_re[i] - diag_im * x_im[i] - inv_dx2 * sr;
+        y_im[i] = d_re * x_im[i] + diag_im * x_re[i] - inv_dx2 * si;
+        x += 1;
+    }
+}

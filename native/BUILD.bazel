@@ -1,0 +1,49 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "waverattle_cc",
+    srcs = [
+        "bem_hmatrix.cpp",
+        "bvh8_avx512.cpp",
+        "cuda_bridge.cpp",
+        "fdtd_avx512.cpp",
+        "fem_bem.cpp",
+        "gemm_surrogate_avx512.cpp",
+        "ipc_server.cpp",
+        "mesh_geom.cpp",
+        "multiphysics.cpp",
+    ],
+    hdrs = [
+        "omp_compat.h",
+        "wave_ultra_api.h",
+    ],
+    copts = select({
+        "//:is_wide": [
+            "-O3",
+            "-march=native",
+            "-mavx512f",
+            "-mavx512dq",
+            "-mavx512vl",
+            "-mavx512bw",
+            "-mfma",
+            "-fopenmp",
+            "-std=c++17",
+        ],
+        "//conditions:default": [
+            "-O3",
+            "-mavx2",
+            "-mfma",
+            "-fopenmp",
+            "-std=c++17",
+        ],
+    }),
+    includes = ["."],
+    linkopts = [
+        "-fopenmp",
+        "-ldl",
+        "-lm",
+        "-lrt",
+        "-lstdc++",
+    ],
+    visibility = ["//visibility:public"],
+)

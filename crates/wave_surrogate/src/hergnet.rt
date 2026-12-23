@@ -1,0 +1,168 @@
+// Sub-millisecond AVX-512 HergNet Plane-Wave Superposition Inference Kernel (f32x16 vectorized)
+#![dialect(Rust)]
+
+use core::simd::num::StdFloat;
+use core::simd::prelude::*;
+use std::thread;
+use crate::wrnn::{WrnnModel, eval_mlp};
+
+pub fn infer_hergnet_single(
+    model: &WrnnModel,
+    params: &[f32],
+    k: f32,
+    pts: &[f32],
+    src_xyz: [f32; 3],
+) -> Vec<f32> {
+    let coeff = eval_mlp(&model.layers, params, true);
+    let m = model.aux_dim;
+    let n_pts = pts.len() / 3;
+    let mut out = vec![0.0f32; n_pts * 2];
+    let inv_4pi = 1.0f32 / (4.0f32 * 3.14159265f32);
+
+    let vk = f32x16::splat(k);
+    let vinv4pi = f32x16::splat(inv_4pi);
+    let vmin_r = f32x16::splat(0.08f32);
+    let vsx = f32x16::splat(src_xyz[0]);
+    let vsy = f32x16::splat(src_xyz[1]);
+    let vsz = f32x16::splat(src_xyz[2]);
+
+    let mut p_i: usize = 0;
+    while p_i + 16 <= n_pts {
+        let mut ax = [0.0f32; 16];
+        let mut ay = [0.0f32; 16];
+        let mut az = [0.0f32; 16];
+        let mut l: usize = 0;
+        while l < 16 {
+            let base = (p_i + l) * 3;
+            ax[l] = pts[base];
+            ay[l] = pts[base + 1];
+            az[l] = pts[base + 2];
+            l += 1;
+        }
+        let vpx = f32x16::from_array(ax);
+        let vpy = f32x16::from_array(ay);
+        let vpz = f32x16::from_array(az);
+
+        let rx = vpx - vsx;
+        let ry = vpy - vsy;
+        let rz = vpz - vsz;
+        let r = (rx * rx + ry * ry + rz * rz).sqrt().simd_max(vmin_r);
+        let kr = vk * r;
+        let inv4pir = vinv4pi / r;
+        let mut acc_re = kr.cos() * inv4pir;
+        let mut acc_im = kr.sin() * inv4pir;
+
+        let mut w_i: usize = 0;
+        while w_i < m {
+            let vdx = f32x16::splat(k * model.dirs[3 * w_i]);
+            let vdy = f32x16::splat(k * model.dirs[3 * w_i + 1]);
+            let vdz = f32x16::splat(k * model.dirs[3 * w_i + 2]);
+            let phase = vdx * vpx + vdy * vpy + vdz * vpz;
+            let cp = phase.cos();
+            let sp = phase.sin();
+            let var = f32x16::splat(coeff[w_i]);
+            let vai = f32x16::splat(coeff[m + w_i]);
+            acc_re += var * cp - vai * sp;
+            acc_im += var * sp + vai * cp;
+            w_i += 1;
+        }
+        let r_arr = acc_re.to_array();
+        let i_arr = acc_im.to_array();
+        let mut l: usize = 0;
+        while l < 16 {
+            out[2 * (p_i + l)] = r_arr[l];
+            out[2 * (p_i + l) + 1] = i_arr[l];
+            l += 1;
+        }
+        p_i += 16;
+    }
+
+    while p_i < n_pts {
+        let px = pts[3 * p_i];
+        let py = pts[3 * p_i + 1];
+        let pz = pts[3 * p_i + 2];
+
+        let rx = px - src_xyz[0];
+        let ry = py - src_xyz[1];
+        let rz = pz - src_xyz[2];
+        let r = (rx * rx + ry * ry + rz * rz).sqrt().max(0.08f32);
+        let kr = k * r;
+        let inv4pir = inv_4pi / r;
+        let mut acc_re = kr.cos() * inv4pir;
+        let mut acc_im = kr.sin() * inv4pir;
+
+        let mut w_i: usize = 0;
+        while w_i < m {
+            let dx = model.dirs[3 * w_i];
+            let dy = model.dirs[3 * w_i + 1];
+            let dz = model.dirs[3 * w_i + 2];
+            let phase = k * (dx * px + dy * py + dz * pz);
+            let cp = phase.cos();
+            let sp = phase.sin();
+            let ar = coeff[w_i];
+            let ai = coeff[m + w_i];
+            acc_re += ar * cp - ai * sp;
+            acc_im += ar * sp + ai * cp;
+            w_i += 1;
+        }
+        out[2 * p_i] = acc_re;
+        out[2 * p_i + 1] = acc_im;
+        p_i += 1;
+    }
+    out
+}
+
+pub fn infer_hergnet_batch(
+    model: &WrnnModel,
+    params_batch: &[f32],
+    ks: &[f32],
+    pts: &[f32],
+    srcs: &[f32],
+    batch: usize,
+    threads: usize,
+) -> Vec<f32> {
+    let n_pts = pts.len() / 3;
+    let per = n_pts * 2;
+    let mut out = vec![0.0f32; batch * per];
+    infer_herg_chunk(model, params_batch, ks, pts, srcs, batch, &mut out, threads);
+    out
+}
+
+fn infer_herg_chunk(
+    model: &WrnnModel,
+    params_batch: &[f32],
+    ks: &[f32],
+    pts: &[f32],
+    srcs: &[f32],
+    batch: usize,
+    out: &mut [f32],
+    threads: usize,
+) {
+    let n_pts = pts.len() / 3;
+    let per = n_pts * 2;
+    let in_d = model.in_dim;
+    if batch == 0 {
+        return;
+    }
+    if batch == 1 || threads <= 1 {
+        let mut b: usize = 0;
+        while b < batch {
+            let s = [srcs[3 * b], srcs[3 * b + 1], srcs[3 * b + 2]];
+            let res = infer_hergnet_single(model, &params_batch[b * in_d..(b + 1) * in_d], ks[b], pts, s);
+            out[b * per..(b + 1) * per].copy_from_slice(&res);
+            b += 1;
+        }
+        return;
+    }
+    let mid = batch / 2;
+    let t_left = threads / 2;
+    let t_right = threads - t_left;
+    let (p_left, p_right) = params_batch.split_at(mid * in_d);
+    let (k_left, k_right) = ks.split_at(mid);
+    let (s_left, s_right) = srcs.split_at(mid * 3);
+    let (o_left, o_right) = out.split_at_mut(mid * per);
+    thread::join(
+        move || infer_herg_chunk(model, p_left, k_left, pts, s_left, mid, o_left, t_left),
+        move || infer_herg_chunk(model, p_right, k_right, pts, s_right, batch - mid, o_right, t_right),
+    );
+}

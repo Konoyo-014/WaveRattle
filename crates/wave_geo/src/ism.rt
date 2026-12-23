@@ -1,0 +1,75 @@
+// Exact Shoebox Image Source Method (ISM) with Ambisonics ACN/SN3D directional output.
+#![dialect(Rust)]
+
+use wave_core::ambisonics::sn3d_weights;
+
+pub fn run_ism_shoebox(
+    room_dim: [f32; 3],
+    src: [f32; 3],
+    rec: [f32; 3],
+    fs: usize,
+    n_samples: usize,
+    absorption: f32,
+    max_order: i32,
+    ambisonics_order: usize,
+    c: f32,
+    out: &mut [f32],
+) {
+    let n_ch = (ambisonics_order + 1) * (ambisonics_order + 1);
+    let refl_coeff = (1.0f32 - absorption).max(0.0f32).sqrt();
+    let lx = room_dim[0];
+    let ly = room_dim[1];
+    let lz = room_dim[2];
+    let mut weights = [0.0f32; 16];
+
+    let mut nx: i32 = -max_order;
+    while nx <= max_order {
+        let img_x = if (nx & 1) == 0 {
+            (nx as f32) * lx + src[0]
+        } else {
+            ((nx + 1) as f32) * lx - src[0]
+        };
+        let mut ny: i32 = -max_order;
+        while ny <= max_order {
+            let img_y = if (ny & 1) == 0 {
+                (ny as f32) * ly + src[1]
+            } else {
+                ((ny + 1) as f32) * ly - src[1]
+            };
+            let mut nz: i32 = -max_order;
+            while nz <= max_order {
+                let order = nx.abs() + ny.abs() + nz.abs();
+                if order <= max_order {
+                    let img_z = if (nz & 1) == 0 {
+                        (nz as f32) * lz + src[2]
+                    } else {
+                        ((nz + 1) as f32) * lz - src[2]
+                    };
+                    let dx = img_x - rec[0];
+                    let dy = img_y - rec[1];
+                    let dz = img_z - rec[2];
+                    let dist = (dx * dx + dy * dy + dz * dz).sqrt().max(1e-4f32);
+                    let delay_s = dist / c;
+                    let sample_f = delay_s * (fs as f32);
+                    let idx0 = sample_f as usize;
+                    if idx0 + 1 < n_samples {
+                        let frac = sample_f - (idx0 as f32);
+                        let amp = refl_coeff.powi(order) / (4.0f32 * 3.14159265f32 * dist);
+                        let inv_d = 1.0f32 / dist;
+                        let used = sn3d_weights(dx * inv_d, dy * inv_d, dz * inv_d, ambisonics_order, &mut weights);
+                        let mut ch: usize = 0;
+                        while ch < used && ch < n_ch {
+                            let w_amp = amp * weights[ch];
+                            out[ch * n_samples + idx0] += w_amp * (1.0f32 - frac);
+                            out[ch * n_samples + idx0 + 1] += w_amp * frac;
+                            ch += 1;
+                        }
+                    }
+                }
+                nz += 1;
+            }
+            ny += 1;
+        }
+        nx += 1;
+    }
+}

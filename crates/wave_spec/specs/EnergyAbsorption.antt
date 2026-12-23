@@ -1,0 +1,22 @@
+-- Geometric Acoustics Energy Conservation & BVH Monotonicity
+
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use 𝟘, 𝟙, ◌*◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, fold-rat, reify
+from reals.Solver.Linear use lin, over, ◌✕◌
+from reals.Solver.Poly use follows
+
+reflected_lower : (alpha e : ℝ) → 𝟘 ≤ alpha → alpha ≤ 𝟙 → 𝟘 ≤ e → 𝟘 ≤ (𝟙 - alpha) * e
+reflected_lower = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ a0 a1 e0. lin (a1 ✕ e0) unfold follows in tt
+
+reflected_upper : (alpha e : ℝ) → 𝟘 ≤ alpha → alpha ≤ 𝟙 → 𝟘 ≤ e → (𝟙 - alpha) * e ≤ e
+reflected_upper = over (algebra ℝ) 2 _ λ ρ. simp (reify, fold-rat ρ) λ a0 a1 e0. lin (a0 ✕ e0) unfold follows in tt
+
+-- For absorption alpha in [0, 1] and incoming energy e >= 0:
+-- 0 <= (1 - alpha) * e <= e
+pub reflected_energy_bounds :
+    (alpha e : ℝ) → 𝟘 ≤ alpha → alpha ≤ 𝟙 → 𝟘 ≤ e
+    → (𝟘 ≤ (𝟙 - alpha) * e) × ((𝟙 - alpha) * e ≤ e)
+reflected_energy_bounds alpha e h0 h1 he =
+    (reflected_lower alpha e h0 h1 he, reflected_upper alpha e h0 h1 he)

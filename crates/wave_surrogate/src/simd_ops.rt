@@ -1,0 +1,53 @@
+// Plain-Rattle verified bounds-free AVX-512 f32x16 kernels for neural acoustic surrogates.
+use core::simd::prelude::*;
+
+#[inline(always)]
+#[never_panics]
+pub fn dot_f32x16(a: &[f32], b: &[f32]) -> f32
+    requires { length a.now ≡ length b.now }
+{
+    let n = a.len();
+    let mut acc = f32x16::splat(0.0f32);
+    let mut i: usize = 0;
+    while i < n {
+        if n - i < 16 {
+            break;
+        }
+        let va = f32x16::from_slice(&a[i..i + 16]);
+        let vb = f32x16::from_slice(&b[i..i + 16]);
+        acc += va * vb;
+        i += 16;
+    }
+    let arr = acc.to_array();
+    let mut sum = arr[0] + arr[1] + arr[2] + arr[3] + arr[4] + arr[5] + arr[6] + arr[7]
+        + arr[8] + arr[9] + arr[10] + arr[11] + arr[12] + arr[13] + arr[14] + arr[15];
+    while i < n {
+        sum += a[i] * b[i];
+        i += 1;
+    }
+    sum
+}
+
+#[inline(always)]
+#[never_panics]
+pub fn saxpy_f32x16(dst: &mut [f32], src: &[f32], coeff: f32)
+    requires { length dst.old ≡ length src.now }
+{
+    let n = dst.len();
+    let vc = f32x16::splat(coeff);
+    let mut i: usize = 0;
+    while i < n {
+        if n - i < 16 {
+            break;
+        }
+        let vd = f32x16::from_slice(&dst[i..i + 16]);
+        let vs = f32x16::from_slice(&src[i..i + 16]);
+        let res = vd + vc * vs;
+        res.copy_to_slice(&mut dst[i..i + 16]);
+        i += 16;
+    }
+    while i < n {
+        dst[i] += coeff * src[i];
+        i += 1;
+    }
+}

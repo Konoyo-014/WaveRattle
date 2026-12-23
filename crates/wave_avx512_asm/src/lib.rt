@@ -1,0 +1,75 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A kernel in AVX-512, with a mask: sixteen elements at a time, and then the rest one by one.
+
+ghost { from Rattle.wave_avx512_asm.specs use blocks, finish, singles };
+ghost {
+  from RattleAssembly.Mnemonics use
+    add, at, cmovb, cmp, ecx, imm, inc, indexed, ja, jae, jmp, k1, label, lea, machine_code, mov,
+    r10d, r8d, r9d, rax, rcx, rdi, rdx, ret, rsi, vmovdqu32, vpaddd, vpblendmd, vpbroadcastd,
+    vpcmpltud, vzeroupper, zmm0, zmm1, zmm20
+};
+
+#[total]
+pub asm fn add_small(to: &mut [u32], from: &[u32], limit: u32)
+    requires { length to.old ≡ length from.now }
+    ensures { specs.HasSmallAdded to.old from.now limit to.new }
+    for "x86-64-v4+vbmi2+vnni+vpopcntdq" {
+        machine_code [
+            -- `to` is in rdi and rsi, `from` in rdx and rcx, and `limit` in r8. rax is the index.
+            vpbroadcastd zmm20 r8d,
+            mov rax (imm 0),
+            label blocks,
+            lea rcx (at rax 16),
+            cmp rcx rsi,
+            ja singles,
+            vmovdqu32 zmm0 (indexed rdx rax 4 0),
+            vmovdqu32 zmm1 (indexed rdi rax 4 0),
+            vpcmpltud k1 zmm0 zmm20,
+            vpaddd zmm0 zmm1 zmm0,
+            vpblendmd zmm0 k1 zmm1 zmm0,
+            vmovdqu32 (indexed rdi rax 4 0) zmm0,
+            mov rax rcx,
+            jmp blocks,
+            label singles,
+            cmp rax rsi,
+            jae finish,
+            mov ecx (indexed rdx rax 4 0),
+            mov r9d (indexed rdi rax 4 0),
+            mov r10d r9d,
+            add r10d ecx,
+            cmp ecx r8d,
+            cmovb r9d r10d,
+            mov (indexed rdi rax 4 0) r9d,
+            inc rax,
+            jmp singles,
+            label finish,
+            vzeroupper,
+            ret
+        ]
+    }
+{
+    let len = to.len();
+    let mut index = 0;
+    while index < len {
+        if from[index] < limit {
+            to[index] = to[index].wrapping_add(from[index]);
+        }
+        index += 1;
+    }
+}
+
+/// Sixteen elements go through a vector, and two through the loop after it.
+#[total]
+pub fn sums() -> [u32; 18]
+    ensures { specs.at result 1 ≡ 1 }
+{
+    let mut to = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    add_small(
+        &mut to,
+        &[5, 9, 5, 9, 5, 9, 5, 9, 5, 9, 5, 9, 5, 9, 5, 9, 5, 9],
+        7,
+    );
+    to
+}

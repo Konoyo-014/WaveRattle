@@ -1,0 +1,28 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
+from native.Bool use ltb
+from native.List use get_or, length
+from std.Bool use cond
+from std.List use List
+from std.Path use ◌≡◌
+
+abbrev pub at : List ℕ → (index : ℕ) → ℕ
+at all i = get_or all i 0
+
+abbrev pub with_small : (to from : List ℕ) (limit index : ℕ) → ℕ
+with_small to from limit i = cond (ltb (at from i) limit) ((at to i + at from i) % 2 ^ 32) (at to i)
+
+abbrev pub HasSmallAdded : (to from : List ℕ) (limit : ℕ) (sum : List ℕ) → Type 0
+HasSmallAdded to from limit sum = (i : ℕ) → i < length to → at sum i ≡ with_small to from limit i
+
+-- The labels of `add_small`'s code.
+abbrev pub blocks : ℕ
+blocks = 0
+
+abbrev pub singles : ℕ
+singles = 1
+
+abbrev pub finish : ℕ
+finish = 2

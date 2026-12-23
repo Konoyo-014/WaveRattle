@@ -1,0 +1,61 @@
+// Minimal config JSON field extractor for CLI invocation.
+#![dialect(Rust)]
+
+fn find_key_pos(json: &str, key: &str) -> Option<usize> {
+    let mut pat = String::from("\"");
+    pat.push_str(key);
+    pat.push_str("\"");
+    let pos = json.find(&pat)?;
+    let rest = &json[pos + pat.len()..];
+    let colon = rest.find(':')?;
+    Some(pos + pat.len() + colon + 1)
+}
+
+pub fn get_str(json: &str, key: &str) -> Option<String> {
+    let start = find_key_pos(json, key)?;
+    let s = json[start..].trim_start();
+    if !s.starts_with('"') {
+        return None;
+    }
+    let inner = &s[1..];
+    let end = inner.find('"')?;
+    Some(String::from(&inner[..end]))
+}
+
+pub fn get_f64(json: &str, key: &str, default: f64) -> f64 {
+    let Some(start) = find_key_pos(json, key) else { return default; };
+    let s = json[start..].trim_start();
+    let mut end: usize = 0;
+    for ch in s.chars() {
+        if ch.is_ascii_digit() || ch == '-' || ch == '+' || ch == '.' || ch == 'e' || ch == 'E' {
+            end += 1;
+        } else {
+            break;
+        }
+    }
+    s[..end].parse::<f64>().unwrap_or(default)
+}
+
+pub fn get_usize(json: &str, key: &str, default: usize) -> usize {
+    get_f64(json, key, default as f64) as usize
+}
+
+pub fn get_f64_list(json: &str, key: &str) -> Vec<f64> {
+    let Some(start) = find_key_pos(json, key) else { return Vec::new(); };
+    let s = json[start..].trim_start();
+    if !s.starts_with('[') {
+        return Vec::new();
+    }
+    let Some(end) = s.find(']') else { return Vec::new(); };
+    let inner = &s[1..end];
+    let mut out = Vec::new();
+    for tok in inner.split(',') {
+        let t = tok.trim();
+        if !t.is_empty() {
+            if let Ok(v) = t.parse::<f64>() {
+                out.push(v);
+            }
+        }
+    }
+    out
+}

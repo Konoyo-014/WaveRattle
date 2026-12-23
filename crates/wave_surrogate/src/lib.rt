@@ -1,0 +1,7 @@
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+pub mod simd_ops;
+pub mod wrnn;
+pub mod pod_deeponet;
+pub mod hergnet;

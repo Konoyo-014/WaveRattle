@@ -1,0 +1,82 @@
+// 3D Heterogeneous Medium Acoustic Wave Solver: rho(x) * div((1/rho(x)) grad p) = (1/c(x)^2) p_tt
+#![dialect(Rust)]
+
+use wave_core::grid::GridDims;
+
+pub fn run_heterogeneous_1d_or_3d(
+    dims: GridDims,
+    dx: f32,
+    dt: f32,
+    steps: usize,
+    c_field: &[f32],
+    rho_field: &[f32],
+    src_xyz: (usize, usize, usize),
+    rec_xyz: (usize, usize, usize),
+) -> Vec<f32> {
+    let total = dims.total();
+    let nx = dims.nx;
+    let ny = dims.ny;
+    let nz = dims.nz;
+    let sy = dims.stride_y();
+    let sz = dims.stride_z();
+
+    let mut p_prev = vec![0.0f32; total];
+    let mut p_curr = vec![0.0f32; total];
+    let mut p_next = vec![0.0f32; total];
+    let mut out = vec![0.0f32; steps];
+
+    let inv_dx2 = (dt * dt) / (dx * dx);
+    if c_field.len() < total || rho_field.len() < total {
+        return out;
+    }
+    if src_xyz.0 >= nx || src_xyz.1 >= ny || src_xyz.2 >= nz || rec_xyz.0 >= nx || rec_xyz.1 >= ny || rec_xyz.2 >= nz {
+        return out;
+    }
+    let src_idx = dims.idx(src_xyz.0, src_xyz.1, src_xyz.2);
+    let rec_idx = dims.idx(rec_xyz.0, rec_xyz.1, rec_xyz.2);
+
+    let mut t: usize = 0;
+    while t < steps {
+        let d = (t as f32) - 30.0f32;
+        p_curr[src_idx] += (-0.02f32 * d * d).exp();
+
+        let mut z: usize = 1;
+        while z < nz - 1 {
+            let mut y: usize = 1;
+            while y < ny - 1 {
+                let mut x: usize = 1;
+                while x < nx - 1 {
+                    let i = z * sz + y * sy + x;
+                    let rho_c = rho_field[i];
+                    let cc = c_field[i];
+                    let k_fac = rho_c * cc * cc * inv_dx2;
+
+                    let inv_rxm = 2.0f32 / (rho_c + rho_field[i - 1]);
+                    let inv_rxp = 2.0f32 / (rho_c + rho_field[i + 1]);
+                    let inv_rym = 2.0f32 / (rho_c + rho_field[i - sy]);
+                    let inv_ryp = 2.0f32 / (rho_c + rho_field[i + sy]);
+                    let inv_rzm = 2.0f32 / (rho_c + rho_field[i - sz]);
+                    let inv_rzp = 2.0f32 / (rho_c + rho_field[i + sz]);
+
+                    let div_grad =
+                        inv_rxm * (p_curr[i - 1] - p_curr[i])
+                        + inv_rxp * (p_curr[i + 1] - p_curr[i])
+                        + inv_rym * (p_curr[i - sy] - p_curr[i])
+                        + inv_ryp * (p_curr[i + sy] - p_curr[i])
+                        + inv_rzm * (p_curr[i - sz] - p_curr[i])
+                        + inv_rzp * (p_curr[i + sz] - p_curr[i]);
+
+                    p_next[i] = 2.0f32 * p_curr[i] - p_prev[i] + k_fac * div_grad;
+                    x += 1;
+                }
+                y += 1;
+            }
+            z += 1;
+        }
+        out[t] = p_next[rec_idx];
+        core::mem::swap(&mut p_prev, &mut p_curr);
+        core::mem::swap(&mut p_curr, &mut p_next);
+        t += 1;
+    }
+    out
+}

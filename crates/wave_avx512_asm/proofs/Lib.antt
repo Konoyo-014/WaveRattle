@@ -1,0 +1,29 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+mod AddSmall
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Prim.Native.Nat use ℕ
+use Rattle.wave_avx512_asm.crate.assembly as assembly
+use Rattle.wave_avx512_asm.crate.needs as needs
+from native.List use get_elem?-eq-get_or, get_or-set-ne, get_or-set_same
+
+pub add_small-asm-by_hand {𝓁} : assembly.add_small {𝓁}
+add_small-asm-by_hand _ to from limit valid same_length =
+    AddSmall.implements {𝓁} to.old from.now limit valid same_length
+
+pub add_small-loop-index-preserved {𝓁} : needs.add_small-loop-index-preserved-goal {𝓁}
+add_small-loop-index-preserved known =
+    let (same_end, done, left) = known.loop-index.invariant in
+    (same_end,
+      λ i is_done. grind (get_elem?-eq-get_or {A = ℕ} _ 0, get_or-set-ne, get_or-set_same),
+      λ i is_left. grind get_or-set-ne)
+
+pub add_small-returns {𝓁} : needs.add_small-returns-goal {𝓁}
+add_small-returns known i is_in = rw (← known.loop-index.invariant.0, known.end-to) (known.loop-index.invariant.1 i omega)
+
+pub sums-returns {𝓁} : needs.sums-returns-goal {𝓁}
+sums-returns known = known.add_small.ensures.value 1 omega

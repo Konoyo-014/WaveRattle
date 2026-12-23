@@ -1,0 +1,24 @@
+#![total]
+
+unsafe extern "C" {
+    #[total]
+    pub safe fn wr_cuda_available() -> i32;
+
+    #[total]
+    pub safe fn wr_cuda_cudss_available() -> i32;
+
+    #[total]
+    pub safe fn wr_serve_binary_ipc() -> i32;
+}
+
+pub fn cuda_ready() -> bool {
+    wr_cuda_available() != 0
+}
+
+pub fn cudss_ready() -> bool {
+    wr_cuda_cudss_available() != 0
+}
+
+pub fn run_ipc_server() -> i32 {
+    wr_serve_binary_ipc()
+}

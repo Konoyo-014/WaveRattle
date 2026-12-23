@@ -1,0 +1,370 @@
+// Trefftz / Method of Fundamental Solutions (Plane-Wave Superposition + Free-Field Green's Function)
+// Proven in WaveSpec.PlaneWave to satisfy -Delta p - k^2 p = 0 identically in the interior!
+#![dialect(Rust)]
+
+use core::f64::consts::PI;
+use core::simd::num::StdFloat;
+use core::simd::prelude::*;
+use std::thread;
+use wave_core::complex::Complex64;
+
+fn fibonacci_sphere_dirs(m: usize) -> Vec<[f64; 3]> {
+    let mut dirs = Vec::with_capacity(m);
+    let golden = (1.0f64 + 5.0f64.sqrt()) * 0.5f64;
+    let mut i: usize = 0;
+    while i < m {
+        let idx = (i as f64) + 0.5f64;
+        let z = 1.0f64 - 2.0f64 * idx / (m as f64);
+        let r = (1.0f64 - z * z).max(0.0f64).sqrt();
+        let theta = 2.0f64 * PI * idx / golden;
+        dirs.push([r * theta.cos(), r * theta.sin(), z]);
+        i += 1;
+    }
+    dirs
+}
+
+fn box_boundary_points(lx: f64, ly: f64, lz: f64, per_axis: usize) -> Vec<([f64; 3], [f64; 3])> {
+    let mut pts = Vec::new();
+    let mut a: usize = 0;
+    while a < per_axis {
+        let u = ((a as f64) + 0.5f64) / (per_axis as f64);
+        let mut b: usize = 0;
+        while b < per_axis {
+            let v = ((b as f64) + 0.5f64) / (per_axis as f64);
+            pts.push(([0.0, u * ly, v * lz], [-1.0, 0.0, 0.0]));
+            pts.push(([lx, u * ly, v * lz], [1.0, 0.0, 0.0]));
+            pts.push(([u * lx, 0.0, v * lz], [0.0, -1.0, 0.0]));
+            pts.push(([u * lx, ly, v * lz], [0.0, 1.0, 0.0]));
+            pts.push(([u * lx, v * ly, 0.0], [0.0, 0.0, -1.0]));
+            pts.push(([u * lx, v * ly, lz], [0.0, 0.0, 1.0]));
+            b += 1;
+        }
+        a += 1;
+    }
+    pts
+}
+
+/// Solves M x M complex linear system A * x = b via partial-pivoted Gauss-Jordan elimination.
+fn solve_complex_linear(m: usize, a: &mut [Complex64], b: &mut [Complex64]) {
+    let mut col: usize = 0;
+    while col < m {
+        let mut piv = col;
+        let mut best = a[col * m + col].norm2();
+        let mut row = col + 1;
+        while row < m {
+            let v = a[row * m + col].norm2();
+            if v > best {
+                best = v;
+                piv = row;
+            }
+            row += 1;
+        }
+        if piv != col {
+            let mut k: usize = 0;
+            while k < m {
+                let tmp = a[col * m + k];
+                a[col * m + k] = a[piv * m + k];
+                a[piv * m + k] = tmp;
+                k += 1;
+            }
+            let tmp_b = b[col];
+            b[col] = b[piv];
+            b[piv] = tmp_b;
+        }
+
+        let diag = a[col * m + col];
+        let mut k = col;
+        while k < m {
+            a[col * m + k] = a[col * m + k].div(diag);
+            k += 1;
+        }
+        b[col] = b[col].div(diag);
+
+        let mut r: usize = 0;
+        while r < m {
+            if r != col {
+                let factor = a[r * m + col];
+                let mut k = col;
+                while k < m {
+                    let sub = factor.mul(a[col * m + k]);
+                    a[r * m + k] = a[r * m + k].sub(sub);
+                    k += 1;
+                }
+                let sub_b = factor.mul(b[col]);
+                b[r] = b[r].sub(sub_b);
+            }
+            r += 1;
+        }
+        col += 1;
+    }
+}
+
+pub fn solve_mfs_single(
+    lx: f64,
+    ly: f64,
+    lz: f64,
+    freq: f64,
+    c: f64,
+    src_xyz: [f64; 3],
+    eval_pts: &[f32],
+    n_waves: usize,
+    robin_alpha: f64,
+    damping: f64,
+) -> Vec<f32> {
+    let k = 2.0f64 * PI * freq / c;
+    let k_eff = if k > 1.0f64 { k } else { 1.0f64 };
+    let damp_im = 2.0f64 * damping * k * k_eff;
+    let k2 = k * k;
+    let rm = (k2 * k2 + damp_im * damp_im).sqrt();
+    let kr_w = (0.5f64 * (rm + k2)).sqrt();
+    let ki_w = (0.5f64 * (rm - k2)).sqrt();
+    let kc = Complex64::new(kr_w, ki_w);
+    let mid = [0.5f64 * lx, 0.5f64 * ly, 0.5f64 * lz];
+
+    let dirs = fibonacci_sphere_dirs(n_waves);
+    let bpts = box_boundary_points(lx, ly, lz, 5); // 150 collocation points
+    let nb = bpts.len();
+
+    // Build A (nb x n_waves) and rhs (nb) for Robin BC: dp/dn + i*k_c*alpha*p = -(dG/dn + i*k_c*alpha*G)
+    let mut mat_a = vec![Complex64::new(0.0, 0.0); nb * n_waves];
+    let mut rhs = vec![Complex64::new(0.0, 0.0); nb];
+
+    let mut b_i: usize = 0;
+    while b_i < nb {
+        let (pt, nrm) = bpts[b_i];
+        let rx = pt[0] - src_xyz[0];
+        let ry = pt[1] - src_xyz[1];
+        let rz = pt[2] - src_xyz[2];
+        let r2 = (rx * rx + ry * ry + rz * rz).max(1e-8);
+        let r = r2.sqrt();
+        let att = (-ki_w * r).exp();
+        let phase_g = kr_w * r;
+        let inv4pir = att / (4.0f64 * PI * r);
+        let g = Complex64::new(phase_g.cos() * inv4pir, phase_g.sin() * inv4pir);
+        // dG/dr = (i*k_c - 1/r) * G; dG/dn = dG/dr * ((pt - src) . n / r)
+        let r_dot_n = (rx * nrm[0] + ry * nrm[1] + rz * nrm[2]) / r;
+        let ik_c = Complex64::new(-ki_w, kr_w);
+        let dg_dr = Complex64::new(ik_c.re - 1.0f64 / r, ik_c.im).mul(g);
+        let dg_dn = Complex64::new(dg_dr.re * r_dot_n, dg_dr.im * r_dot_n);
+        let ik_alpha_g = Complex64::new(ik_c.re * robin_alpha, ik_c.im * robin_alpha).mul(g);
+        rhs[b_i] = Complex64::new(-(dg_dn.re + ik_alpha_g.re), -(dg_dn.im + ik_alpha_g.im));
+
+        let mx = pt[0] - mid[0];
+        let my = pt[1] - mid[1];
+        let mz = pt[2] - mid[2];
+        let mut m: usize = 0;
+        while m < n_waves {
+            let d = dirs[m];
+            let proj = d[0] * mx + d[1] * my + d[2] * mz;
+            let pw_att = (-ki_w * proj).exp();
+            let phase = kr_w * proj;
+            let pw = Complex64::new(pw_att * phase.cos(), pw_att * phase.sin());
+            let d_dot_n = d[0] * nrm[0] + d[1] * nrm[1] + d[2] * nrm[2];
+            let ik_dn_a = Complex64::new(-ki_w * (d_dot_n + robin_alpha), kr_w * (d_dot_n + robin_alpha));
+            mat_a[b_i * n_waves + m] = ik_dn_a.mul(pw);
+            m += 1;
+        }
+        b_i += 1;
+    }
+
+    // Normal equations: (A^H A + reg * I) c = A^H rhs
+    let mut ata = vec![Complex64::new(0.0, 0.0); n_waves * n_waves];
+    let mut atb = vec![Complex64::new(0.0, 0.0); n_waves];
+    let reg = 1e-6f64 * (kc.norm2() + 1.0f64);
+
+    let mut i: usize = 0;
+    while i < n_waves {
+        let mut s_b = Complex64::new(0.0, 0.0);
+        let mut r_i: usize = 0;
+        while r_i < nb {
+            let a_conj = mat_a[r_i * n_waves + i].conj();
+            s_b = s_b.add(a_conj.mul(rhs[r_i]));
+            r_i += 1;
+        }
+        atb[i] = s_b;
+
+        let mut j: usize = 0;
+        while j < n_waves {
+            let mut s_a = Complex64::new(0.0, 0.0);
+            let mut r_i: usize = 0;
+            while r_i < nb {
+                let a_conj = mat_a[r_i * n_waves + i].conj();
+                s_a = s_a.add(a_conj.mul(mat_a[r_i * n_waves + j]));
+                r_i += 1;
+            }
+            if i == j {
+                s_a.re += reg;
+            }
+            ata[i * n_waves + j] = s_a;
+            j += 1;
+        }
+        i += 1;
+    }
+
+    solve_complex_linear(n_waves, &mut ata, &mut atb);
+
+    // Evaluate p(x) = G(x, x_s) + sum_m c_m exp(i k_c d_m . (x - mid)) with f64x8 SIMD
+    let n_pts = eval_pts.len() / 3;
+    let mut out = vec![0.0f32; n_pts * 2];
+    let vinv4pi = f64x8::splat(1.0f64 / (4.0f64 * PI));
+    let vmin_r2 = f64x8::splat(1e-8f64);
+    let vkr = f64x8::splat(kr_w);
+    let vnki = f64x8::splat(-ki_w);
+    let vsx = f64x8::splat(src_xyz[0]);
+    let vsy = f64x8::splat(src_xyz[1]);
+    let vsz = f64x8::splat(src_xyz[2]);
+    let vmx = f64x8::splat(mid[0]);
+    let vmy = f64x8::splat(mid[1]);
+    let vmz = f64x8::splat(mid[2]);
+
+    let mut p_i: usize = 0;
+    while p_i + 8 <= n_pts {
+        let mut ax = [0.0f64; 8];
+        let mut ay = [0.0f64; 8];
+        let mut az = [0.0f64; 8];
+        let mut l: usize = 0;
+        while l < 8 {
+            let base = (p_i + l) * 3;
+            ax[l] = eval_pts[base] as f64;
+            ay[l] = eval_pts[base + 1] as f64;
+            az[l] = eval_pts[base + 2] as f64;
+            l += 1;
+        }
+        let vpx = f64x8::from_array(ax);
+        let vpy = f64x8::from_array(ay);
+        let vpz = f64x8::from_array(az);
+
+        let rx = vpx - vsx;
+        let ry = vpy - vsy;
+        let rz = vpz - vsz;
+        let r = (rx * rx + ry * ry + rz * rz).simd_max(vmin_r2).sqrt();
+        let kr = vkr * r;
+        let att_g = (vnki * r).exp();
+        let inv4pir = (vinv4pi * att_g) / r;
+        let mut acc_re = kr.cos() * inv4pir;
+        let mut acc_im = kr.sin() * inv4pir;
+
+        let dmx = vpx - vmx;
+        let dmy = vpy - vmy;
+        let dmz = vpz - vmz;
+        let mut m: usize = 0;
+        while m < n_waves {
+            let d = dirs[m];
+            let proj = f64x8::splat(d[0]) * dmx + f64x8::splat(d[1]) * dmy + f64x8::splat(d[2]) * dmz;
+            let pw_att = (vnki * proj).exp();
+            let phase = vkr * proj;
+            let c_p = phase.cos() * pw_att;
+            let s_p = phase.sin() * pw_att;
+            let cm = atb[m];
+            let vcr = f64x8::splat(cm.re);
+            let vci = f64x8::splat(cm.im);
+            acc_re += vcr * c_p - vci * s_p;
+            acc_im += vcr * s_p + vci * c_p;
+            m += 1;
+        }
+        let r_arr = acc_re.to_array();
+        let i_arr = acc_im.to_array();
+        let mut l: usize = 0;
+        while l < 8 {
+            out[2 * (p_i + l)] = r_arr[l] as f32;
+            out[2 * (p_i + l) + 1] = i_arr[l] as f32;
+            l += 1;
+        }
+        p_i += 8;
+    }
+
+    while p_i < n_pts {
+        let px = eval_pts[3 * p_i] as f64;
+        let py = eval_pts[3 * p_i + 1] as f64;
+        let pz = eval_pts[3 * p_i + 2] as f64;
+
+        let rx = px - src_xyz[0];
+        let ry = py - src_xyz[1];
+        let rz = pz - src_xyz[2];
+        let r = (rx * rx + ry * ry + rz * rz).max(1e-8).sqrt();
+        let kr = kr_w * r;
+        let inv4pir = (-ki_w * r).exp() / (4.0f64 * PI * r);
+        let mut acc_re = kr.cos() * inv4pir;
+        let mut acc_im = kr.sin() * inv4pir;
+
+        let mx = px - mid[0];
+        let my = py - mid[1];
+        let mz = pz - mid[2];
+        let mut m: usize = 0;
+        while m < n_waves {
+            let d = dirs[m];
+            let proj = d[0] * mx + d[1] * my + d[2] * mz;
+            let pw_att = (-ki_w * proj).exp();
+            let phase = kr_w * proj;
+            let c_p = phase.cos() * pw_att;
+            let s_p = phase.sin() * pw_att;
+            let cm = atb[m];
+            acc_re += cm.re * c_p - cm.im * s_p;
+            acc_im += cm.re * s_p + cm.im * c_p;
+            m += 1;
+        }
+        out[2 * p_i] = acc_re as f32;
+        out[2 * p_i + 1] = acc_im as f32;
+        p_i += 1;
+    }
+    out
+}
+
+pub fn solve_mfs_sweep(
+    lx: f64,
+    ly: f64,
+    lz: f64,
+    freqs: &[f64],
+    c: f64,
+    src_xyz: [f64; 3],
+    eval_pts: &[f32],
+    n_waves: usize,
+    robin_alpha: f64,
+    damping: f64,
+    threads: usize,
+) -> Vec<f32> {
+    let nf = freqs.len();
+    let per_freq = (eval_pts.len() / 3) * 2;
+    let mut out = vec![0.0f32; nf * per_freq];
+    solve_mfs_chunk(lx, ly, lz, freqs, c, src_xyz, eval_pts, n_waves, robin_alpha, damping, &mut out, threads);
+    out
+}
+
+fn solve_mfs_chunk(
+    lx: f64,
+    ly: f64,
+    lz: f64,
+    freqs: &[f64],
+    c: f64,
+    src_xyz: [f64; 3],
+    eval_pts: &[f32],
+    n_waves: usize,
+    robin_alpha: f64,
+    damping: f64,
+    out: &mut [f32],
+    threads: usize,
+) {
+    let nf = freqs.len();
+    let per_freq = (eval_pts.len() / 3) * 2;
+    if nf == 0 {
+        return;
+    }
+    if nf == 1 || threads <= 1 {
+        let mut i: usize = 0;
+        while i < nf {
+            let res = solve_mfs_single(lx, ly, lz, freqs[i], c, src_xyz, eval_pts, n_waves, robin_alpha, damping);
+            out[i * per_freq..(i + 1) * per_freq].copy_from_slice(&res);
+            i += 1;
+        }
+        return;
+    }
+    let mid = nf / 2;
+    let t_left = threads / 2;
+    let t_right = threads - t_left;
+    let (f_left, f_right) = freqs.split_at(mid);
+    let (o_left, o_right) = out.split_at_mut(mid * per_freq);
+    thread::join(
+        move || solve_mfs_chunk(lx, ly, lz, f_left, c, src_xyz, eval_pts, n_waves, robin_alpha, damping, o_left, t_left),
+        move || solve_mfs_chunk(lx, ly, lz, f_right, c, src_xyz, eval_pts, n_waves, robin_alpha, damping, o_right, t_right),
+    );
+}

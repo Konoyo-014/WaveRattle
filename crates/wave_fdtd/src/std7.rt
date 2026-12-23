@@ -1,0 +1,224 @@
+// 3D Standard 7-point FDTD solver with AVX-512 f32x16 FMA and persistent Barrier-synchronized workers.
+#![dialect(Rust)]
+
+use core::simd::prelude::*;
+use core::hint;
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::mem;
+use std::thread;
+use wave_core::grid::GridDims;
+use crate::kernels::step7_row_verified;
+
+#[inline(always)]
+fn step7_slab_local(
+    pc: &[f32],
+    pp: &[f32],
+    pn: &mut [f32],
+    z_count: usize,
+    nx: usize,
+    ny: usize,
+    sy: usize,
+    sz: usize,
+    c0: f32,
+    l2: f32,
+) {
+    let mut lz: usize = 1;
+    while lz <= z_count {
+        let z_off = lz * sz;
+        let mut y: usize = 1;
+        while y < ny - 1 {
+            let row = z_off + y * sy;
+            if 3 <= nx && 1 <= sy && sy <= sz && sz <= row && row + sz + nx <= pc.len() && row + nx <= pp.len() && row + nx <= pn.len() {
+                step7_row_verified(pc, pp, pn, row, nx, sy, sz, c0, l2);
+            }
+            y += 1;
+        }
+        lz += 1;
+    }
+}
+
+pub fn run_std7(
+    dims: GridDims,
+    steps: usize,
+    lambda2: f32,
+    src_xyz: (usize, usize, usize),
+    rec_xyz: (usize, usize, usize),
+    threads: usize,
+) -> Vec<f32> {
+    let nx = dims.nx;
+    let ny = dims.ny;
+    let nz = dims.nz;
+    let sy = dims.stride_y();
+    let sz = dims.stride_z();
+    let c0 = 2.0f32 - 6.0f32 * lambda2;
+    if src_xyz.0 >= nx || src_xyz.1 >= ny || src_xyz.2 >= nz || rec_xyz.0 >= nx || rec_xyz.1 >= ny || rec_xyz.2 >= nz {
+        return vec![0.0f32; steps];
+    }
+
+    if threads <= 1 || nz <= 6 {
+        let total = dims.total();
+        let mut p_prev = vec![0.0f32; total];
+        let mut p_curr = vec![0.0f32; total];
+        let mut p_next = vec![0.0f32; total];
+        let mut out = vec![0.0f32; steps];
+        let src_idx = dims.idx(src_xyz.0, src_xyz.1, src_xyz.2);
+        let rec_idx = dims.idx(rec_xyz.0, rec_xyz.1, rec_xyz.2);
+        let mut t: usize = 0;
+        while t < steps {
+            let d = (t as f32) - 30.0f32;
+            p_curr[src_idx] += (-0.02f32 * d * d).exp();
+            step7_slab_local(&p_curr, &p_prev, &mut p_next, nz - 2, nx, ny, sy, sz, c0, lambda2);
+            out[t] = p_next[rec_idx];
+            mem::swap(&mut p_prev, &mut p_curr);
+            mem::swap(&mut p_curr, &mut p_next);
+            t += 1;
+        }
+        return out;
+    }
+
+    let z_inner = nz - 2;
+    let n_workers = threads.min(z_inner / 2).max(1);
+    let sz_pairs = (sz + 1) / 2;
+    let halo_stride = 2 * n_workers * sz_pairs;
+    let mut halos = Vec::with_capacity(4 * halo_stride);
+    let mut h_i: usize = 0;
+    while h_i < 4 * halo_stride {
+        halos.push(AtomicU64::new(0));
+        h_i += 1;
+    }
+    let mut step_done = Vec::with_capacity(n_workers * 8);
+    let mut sd_i: usize = 0;
+    while sd_i < n_workers * 8 {
+        step_done.push(AtomicU64::new(0));
+        sd_i += 1;
+    }
+    let mut rec_atomic = Vec::with_capacity(steps);
+    let mut s_i: usize = 0;
+    while s_i < steps {
+        rec_atomic.push(AtomicU32::new(0));
+        s_i += 1;
+    }
+
+    let halos_ref = &halos;
+    let step_done_ref = &step_done;
+    let rec_ref = &rec_atomic;
+
+    thread::scope(|scope| {
+        let mut w: usize = 0;
+        while w < n_workers {
+            let wid = w;
+            let z0 = 1 + (wid * z_inner) / n_workers;
+            let z1 = 1 + ((wid + 1) * z_inner) / n_workers;
+            let z_cnt = z1 - z0;
+            scope.spawn(move || {
+                let local_len = (z_cnt + 2) * sz;
+                let mut p_prev = vec![0.0f32; local_len];
+                let mut p_curr = vec![0.0f32; local_len];
+                let mut p_next = vec![0.0f32; local_len];
+
+                let has_src = src_xyz.2 >= z0 && src_xyz.2 < z1;
+                let src_local = if has_src {
+                    (src_xyz.2 - z0 + 1) * sz + src_xyz.1 * sy + src_xyz.0
+                } else {
+                    0
+                };
+                let has_rec = rec_xyz.2 >= z0 && rec_xyz.2 < z1;
+                let rec_local = if has_rec {
+                    (rec_xyz.2 - z0 + 1) * sz + rec_xyz.1 * sy + rec_xyz.0
+                } else {
+                    0
+                };
+
+                let mut t: usize = 0;
+                while t < steps {
+                    if has_src {
+                        let d = (t as f32) - 30.0f32;
+                        p_curr[src_local] += (-0.02f32 * d * d).exp();
+                    }
+
+                    let slot = (t & 3) * halo_stride;
+                    let bot_off = slot + (2 * wid) * sz_pairs;
+                    let top_off = slot + (2 * wid + 1) * sz_pairs;
+                    let top_src = z_cnt * sz;
+                    let mut p_i: usize = 0;
+                    while p_i * 2 + 1 < sz {
+                        let k = p_i * 2;
+                        let blo = p_curr[sz + k].to_bits() as u64;
+                        let bhi = p_curr[sz + k + 1].to_bits() as u64;
+                        halos_ref[bot_off + p_i].store(blo | (bhi << 32), Ordering::Relaxed);
+                        let tlo = p_curr[top_src + k].to_bits() as u64;
+                        let thi = p_curr[top_src + k + 1].to_bits() as u64;
+                        halos_ref[top_off + p_i].store(tlo | (thi << 32), Ordering::Relaxed);
+                        p_i += 1;
+                    }
+                    if sz & 1 == 1 {
+                        let k = sz - 1;
+                        halos_ref[bot_off + p_i].store(p_curr[sz + k].to_bits() as u64, Ordering::Relaxed);
+                        halos_ref[top_off + p_i].store(p_curr[top_src + k].to_bits() as u64, Ordering::Relaxed);
+                    }
+
+                    let target = (t + 1) as u64;
+                    step_done_ref[wid * 8].store(target, Ordering::Release);
+
+                    if wid > 0 {
+                        let nb = (wid - 1) * 8;
+                        while step_done_ref[nb].load(Ordering::Acquire) < target {
+                            hint::spin_loop();
+                        }
+                        let n_off = slot + (2 * (wid - 1) + 1) * sz_pairs;
+                        let mut p_i: usize = 0;
+                        while p_i * 2 + 1 < sz {
+                            let v = halos_ref[n_off + p_i].load(Ordering::Relaxed);
+                            let k = p_i * 2;
+                            p_curr[k] = f32::from_bits(v as u32);
+                            p_curr[k + 1] = f32::from_bits((v >> 32) as u32);
+                            p_i += 1;
+                        }
+                        if sz & 1 == 1 {
+                            let v = halos_ref[n_off + p_i].load(Ordering::Relaxed);
+                            p_curr[sz - 1] = f32::from_bits(v as u32);
+                        }
+                    }
+                    if wid + 1 < n_workers {
+                        let nb = (wid + 1) * 8;
+                        while step_done_ref[nb].load(Ordering::Acquire) < target {
+                            hint::spin_loop();
+                        }
+                        let n_off = slot + (2 * (wid + 1)) * sz_pairs;
+                        let dst_off = (z_cnt + 1) * sz;
+                        let mut p_i: usize = 0;
+                        while p_i * 2 + 1 < sz {
+                            let v = halos_ref[n_off + p_i].load(Ordering::Relaxed);
+                            let k = p_i * 2;
+                            p_curr[dst_off + k] = f32::from_bits(v as u32);
+                            p_curr[dst_off + k + 1] = f32::from_bits((v >> 32) as u32);
+                            p_i += 1;
+                        }
+                        if sz & 1 == 1 {
+                            let v = halos_ref[n_off + p_i].load(Ordering::Relaxed);
+                            p_curr[dst_off + sz - 1] = f32::from_bits(v as u32);
+                        }
+                    }
+
+                    step7_slab_local(&p_curr, &p_prev, &mut p_next, z_cnt, nx, ny, sy, sz, c0, lambda2);
+
+                    if has_rec {
+                        rec_ref[t].store(p_next[rec_local].to_bits(), Ordering::Relaxed);
+                    }
+                    mem::swap(&mut p_prev, &mut p_curr);
+                    mem::swap(&mut p_curr, &mut p_next);
+                    t += 1;
+                }
+            });
+            w += 1;
+        }
+    });
+
+    let mut out = Vec::with_capacity(steps);
+    let mut t: usize = 0;
+    while t < steps {
+        out.push(f32::from_bits(rec_atomic[t].load(Ordering::Relaxed)));
+        t += 1;
+    }
+    out
+}

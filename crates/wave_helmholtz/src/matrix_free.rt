@@ -1,0 +1,421 @@
+// Matrix-Free 3D Helmholtz Solver using Branchless AVX-512 f64x8 Shifted-Laplacian BiCGSTAB
+// and Multi-Threaded Frequency-Sweep Parallelism.
+#![dialect(Rust)]
+
+use core::simd::prelude::*;
+use std::thread;
+use wave_core::complex::Complex64;
+use wave_core::grid::GridDims;
+use crate::kernels::helmholtz_row_verified;
+
+/// Applies 3D 7-point Helmholtz operator (-Delta - k^2 - i*damp_term) to real/imag SoA vectors.
+/// Interior uses verified branchless f64x8 AVX-512 SIMD; 6 boundary faces handled separately.
+fn apply_helmholtz_3d(
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    inv_dx2: f64,
+    diag_re: f64,
+    diag_im: f64,
+    x_re: &[f64],
+    x_im: &[f64],
+    y_re: &mut [f64],
+    y_im: &mut [f64],
+) {
+    let sy = nx;
+    let sz = nx * ny;
+
+    // Branchless interior (1..nx-1, 1..ny-1, 1..nz-1) via verified row kernel
+    let mut z: usize = 1;
+    while z < nz - 1 {
+        let z_off = z * sz;
+        let mut y: usize = 1;
+        while y < ny - 1 {
+            let row = z_off + y * sy;
+            if 3 <= nx && 1 <= sy && sy <= sz && sz <= row && row + sz + nx <= x_re.len() && row + sz + nx <= x_im.len() && row + nx <= y_re.len() && row + nx <= y_im.len() {
+                helmholtz_row_verified(nx, sy, sz, row, inv_dx2, diag_re, diag_im, x_re, x_im, y_re, y_im);
+            }
+            y += 1;
+        }
+        z += 1;
+    }
+
+    // Boundary cells (Neumann faces where x in {0, nx-1} or y in {0, ny-1} or z in {0, nz-1})
+    let mut z: usize = 0;
+    while z < nz {
+        let z_off = z * sz;
+        let z_bnd = z == 0 || z + 1 == nz;
+        let mut y: usize = 0;
+        while y < ny {
+            let row = z_off + y * sy;
+            let y_bnd = y == 0 || y + 1 == ny;
+            let mut x: usize = 0;
+            while x < nx {
+                if !z_bnd && !y_bnd && x > 0 && x + 1 < nx {
+                    x = nx - 1;
+                }
+                let i = row + x;
+                let sum_x = if x == 0 {
+                    2.0f64 * x_re[i + 1]
+                } else if x + 1 == nx {
+                    2.0f64 * x_re[i - 1]
+                } else {
+                    x_re[i - 1] + x_re[i + 1]
+                };
+                let sum_xi = if x == 0 {
+                    2.0f64 * x_im[i + 1]
+                } else if x + 1 == nx {
+                    2.0f64 * x_im[i - 1]
+                } else {
+                    x_im[i - 1] + x_im[i + 1]
+                };
+                let sum_y = if y == 0 {
+                    2.0f64 * x_re[i + sy]
+                } else if y + 1 == ny {
+                    2.0f64 * x_re[i - sy]
+                } else {
+                    x_re[i - sy] + x_re[i + sy]
+                };
+                let sum_yi = if y == 0 {
+                    2.0f64 * x_im[i + sy]
+                } else if y + 1 == ny {
+                    2.0f64 * x_im[i - sy]
+                } else {
+                    x_im[i - sy] + x_im[i + sy]
+                };
+                let sum_z = if z == 0 {
+                    2.0f64 * x_re[i + sz]
+                } else if z + 1 == nz {
+                    2.0f64 * x_re[i - sz]
+                } else {
+                    x_re[i - sz] + x_re[i + sz]
+                };
+                let sum_zi = if z == 0 {
+                    2.0f64 * x_im[i + sz]
+                } else if z + 1 == nz {
+                    2.0f64 * x_im[i - sz]
+                } else {
+                    x_im[i - sz] + x_im[i + sz]
+                };
+                let sum_re = sum_x + sum_y + sum_z;
+                let sum_im = sum_xi + sum_yi + sum_zi;
+                let d_re = 6.0f64 * inv_dx2 + diag_re;
+                let xr = x_re[i];
+                let xi = x_im[i];
+                y_re[i] = d_re * xr - diag_im * xi - inv_dx2 * sum_re;
+                y_im[i] = d_re * xi + diag_im * xr - inv_dx2 * sum_im;
+                x += 1;
+            }
+            y += 1;
+        }
+        z += 1;
+    }
+}
+
+/// Shifted-Laplacian damped Jacobi preconditioner: 8 sweeps on (-Delta - (1 - 0.5i) k^2) z = r
+fn apply_shifted_precond(
+    nx: usize,
+    ny: usize,
+    nz: usize,
+    inv_dx2: f64,
+    k2: f64,
+    r_re: &[f64],
+    r_im: &[f64],
+    z_re: &mut [f64],
+    z_im: &mut [f64],
+    tmp_re: &mut [f64],
+    tmp_im: &mut [f64],
+) {
+    let n = nx * ny * nz;
+    let shift_re = -k2;
+    let shift_im = -0.5f64 * k2;
+    let omega = 0.8f64;
+
+    let base_d_re = 6.0f64 * inv_dx2 + shift_re;
+    let denom0 = base_d_re * base_d_re + shift_im * shift_im;
+    let inv_d_re = base_d_re / denom0;
+    let inv_d_im = -shift_im / denom0;
+    let v_dre = f64x8::splat(omega * inv_d_re);
+    let v_dim = f64x8::splat(omega * inv_d_im);
+
+    let mut i: usize = 0;
+    while i + 8 <= n {
+        let rr = f64x8::from_slice(&r_re[i..i + 8]);
+        let ri = f64x8::from_slice(&r_im[i..i + 8]);
+        let zr = rr * v_dre - ri * v_dim;
+        let zi = rr * v_dim + ri * v_dre;
+        zr.copy_to_slice(&mut z_re[i..i + 8]);
+        zi.copy_to_slice(&mut z_im[i..i + 8]);
+        i += 8;
+    }
+    while i < n {
+        z_re[i] = omega * (r_re[i] * inv_d_re - r_im[i] * inv_d_im);
+        z_im[i] = omega * (r_re[i] * inv_d_im + r_im[i] * inv_d_re);
+        i += 1;
+    }
+
+    let mut sweep: usize = 0;
+    while sweep < 8 {
+        apply_helmholtz_3d(nx, ny, nz, inv_dx2, shift_re, shift_im, z_re, z_im, tmp_re, tmp_im);
+        let mut idx: usize = 0;
+        while idx + 8 <= n {
+            let res_r = f64x8::from_slice(&r_re[idx..idx + 8]) - f64x8::from_slice(&tmp_re[idx..idx + 8]);
+            let res_i = f64x8::from_slice(&r_im[idx..idx + 8]) - f64x8::from_slice(&tmp_im[idx..idx + 8]);
+            let zr = f64x8::from_slice(&z_re[idx..idx + 8]) + (res_r * v_dre - res_i * v_dim);
+            let zi = f64x8::from_slice(&z_im[idx..idx + 8]) + (res_r * v_dim + res_i * v_dre);
+            zr.copy_to_slice(&mut z_re[idx..idx + 8]);
+            zi.copy_to_slice(&mut z_im[idx..idx + 8]);
+            idx += 8;
+        }
+        while idx < n {
+            let res_r = r_re[idx] - tmp_re[idx];
+            let res_i = r_im[idx] - tmp_im[idx];
+            z_re[idx] += omega * (res_r * inv_d_re - res_i * inv_d_im);
+            z_im[idx] += omega * (res_r * inv_d_im + res_i * inv_d_re);
+            idx += 1;
+        }
+        sweep += 1;
+    }
+}
+
+fn dot_c(a_re: &[f64], a_im: &[f64], b_re: &[f64], b_im: &[f64]) -> Complex64 {
+    let n = a_re.len();
+    let mut acc_re = f64x8::splat(0.0f64);
+    let mut acc_im = f64x8::splat(0.0f64);
+    let mut i: usize = 0;
+    while i + 8 <= n {
+        let ar = f64x8::from_slice(&a_re[i..i + 8]);
+        let ai = f64x8::from_slice(&a_im[i..i + 8]);
+        let br = f64x8::from_slice(&b_re[i..i + 8]);
+        let bi = f64x8::from_slice(&b_im[i..i + 8]);
+        acc_re += ar * br + ai * bi;
+        acc_im += ar * bi - ai * br;
+        i += 8;
+    }
+    let mut re = acc_re.reduce_sum();
+    let mut im = acc_im.reduce_sum();
+    while i < n {
+        re += a_re[i] * b_re[i] + a_im[i] * b_im[i];
+        im += a_re[i] * b_im[i] - a_im[i] * b_re[i];
+        i += 1;
+    }
+    Complex64::new(re, im)
+}
+
+fn norm2_c(a_re: &[f64], a_im: &[f64]) -> f64 {
+    let n = a_re.len();
+    let mut acc = f64x8::splat(0.0f64);
+    let mut i: usize = 0;
+    while i + 8 <= n {
+        let ar = f64x8::from_slice(&a_re[i..i + 8]);
+        let ai = f64x8::from_slice(&a_im[i..i + 8]);
+        acc += ar * ar + ai * ai;
+        i += 8;
+    }
+    let mut s = acc.reduce_sum();
+    while i < n {
+        s += a_re[i] * a_re[i] + a_im[i] * a_im[i];
+        i += 1;
+    }
+    s
+}
+
+pub fn solve_single_freq(
+    dims: GridDims,
+    dx: f64,
+    freq: f64,
+    c: f64,
+    src_ijk: (usize, usize, usize),
+    damping: f64,
+    tol: f64,
+    max_iter: usize,
+) -> (Vec<f32>, usize) {
+    let n = dims.total();
+    let nx = dims.nx;
+    let ny = dims.ny;
+    let nz = dims.nz;
+    let inv_dx2 = 1.0f64 / (dx * dx);
+    let k = 2.0f64 * 3.14159265358979323846f64 * freq / c;
+    let k2 = k * k;
+    let k_eff = if k > 1.0f64 { k } else { 1.0f64 };
+    let diag_re = -k2;
+    let diag_im = -2.0f64 * damping * k * k_eff;
+
+    let mut x_re = vec![0.0f64; n];
+    let mut x_im = vec![0.0f64; n];
+    let mut r_re = vec![0.0f64; n];
+    let mut r_im = vec![0.0f64; n];
+    if src_ijk.0 >= nx || src_ijk.1 >= ny || src_ijk.2 >= nz {
+        return (vec![0.0f32; n * 2], 0);
+    }
+    let src_idx = dims.idx(src_ijk.0, src_ijk.1, src_ijk.2);
+    let rhs_val = 1.0f64 / (dx * dx * dx);
+    r_re[src_idx] = rhs_val;
+    let b_norm = rhs_val;
+
+    let r0_re = r_re.clone();
+    let r0_im = r_im.clone();
+    let mut p_re = vec![0.0f64; n];
+    let mut p_im = vec![0.0f64; n];
+    let mut v_re = vec![0.0f64; n];
+    let mut v_im = vec![0.0f64; n];
+    let mut s_re = vec![0.0f64; n];
+    let mut s_im = vec![0.0f64; n];
+    let mut t_re = vec![0.0f64; n];
+    let mut t_im = vec![0.0f64; n];
+    let mut y_re = vec![0.0f64; n];
+    let mut y_im = vec![0.0f64; n];
+    let mut z_re = vec![0.0f64; n];
+    let mut z_im = vec![0.0f64; n];
+    let mut tmp_re = vec![0.0f64; n];
+    let mut tmp_im = vec![0.0f64; n];
+
+    let mut rho = Complex64::new(1.0, 0.0);
+    let mut alpha = Complex64::new(1.0, 0.0);
+    let mut omega = Complex64::new(1.0, 0.0);
+
+    let mut iters: usize = 0;
+    while iters < max_iter {
+        let rho_new = dot_c(&r0_re, &r0_im, &r_re, &r_im);
+        if rho_new.norm2() < 1e-60 {
+            break;
+        }
+        let beta = if iters == 0 {
+            Complex64::new(0.0, 0.0)
+        } else {
+            rho_new.div(rho).mul(alpha.div(omega))
+        };
+
+        let mut i: usize = 0;
+        while i < n {
+            let po_r = p_re[i] - (omega.re * v_re[i] - omega.im * v_im[i]);
+            let po_i = p_im[i] - (omega.re * v_im[i] + omega.im * v_re[i]);
+            p_re[i] = r_re[i] + (beta.re * po_r - beta.im * po_i);
+            p_im[i] = r_im[i] + (beta.re * po_i + beta.im * po_r);
+            i += 1;
+        }
+
+        apply_shifted_precond(nx, ny, nz, inv_dx2, k2, &p_re, &p_im, &mut y_re, &mut y_im, &mut tmp_re, &mut tmp_im);
+        apply_helmholtz_3d(nx, ny, nz, inv_dx2, diag_re, diag_im, &y_re, &y_im, &mut v_re, &mut v_im);
+
+        let r0v = dot_c(&r0_re, &r0_im, &v_re, &v_im);
+        if r0v.norm2() < 1e-60 {
+            break;
+        }
+        alpha = rho_new.div(r0v);
+
+        let mut i: usize = 0;
+        while i < n {
+            s_re[i] = r_re[i] - (alpha.re * v_re[i] - alpha.im * v_im[i]);
+            s_im[i] = r_im[i] - (alpha.re * v_im[i] + alpha.im * v_re[i]);
+            i += 1;
+        }
+
+        if norm2_c(&s_re, &s_im).sqrt() / b_norm < tol {
+            let mut i: usize = 0;
+            while i < n {
+                x_re[i] += alpha.re * y_re[i] - alpha.im * y_im[i];
+                x_im[i] += alpha.re * y_im[i] + alpha.im * y_re[i];
+                i += 1;
+            }
+            iters += 1;
+            break;
+        }
+
+        apply_shifted_precond(nx, ny, nz, inv_dx2, k2, &s_re, &s_im, &mut z_re, &mut z_im, &mut tmp_re, &mut tmp_im);
+        apply_helmholtz_3d(nx, ny, nz, inv_dx2, diag_re, diag_im, &z_re, &z_im, &mut t_re, &mut t_im);
+
+        let tt = norm2_c(&t_re, &t_im);
+        if tt < 1e-60 {
+            break;
+        }
+        let ts = dot_c(&t_re, &t_im, &s_re, &s_im);
+        omega = Complex64::new(ts.re / tt, ts.im / tt);
+        if omega.norm2() < 1e-60 {
+            break;
+        }
+
+        let mut i: usize = 0;
+        while i < n {
+            x_re[i] += (alpha.re * y_re[i] - alpha.im * y_im[i]) + (omega.re * z_re[i] - omega.im * z_im[i]);
+            x_im[i] += (alpha.re * y_im[i] + alpha.im * y_re[i]) + (omega.re * z_im[i] + omega.im * z_re[i]);
+            r_re[i] = s_re[i] - (omega.re * t_re[i] - omega.im * t_im[i]);
+            r_im[i] = s_im[i] - (omega.re * t_im[i] + omega.im * t_re[i]);
+            i += 1;
+        }
+
+        rho = rho_new;
+        iters += 1;
+        if norm2_c(&r_re, &r_im).sqrt() / b_norm < tol {
+            break;
+        }
+    }
+
+    let mut out = vec![0.0f32; n * 2];
+    let mut i: usize = 0;
+    while i < n {
+        out[2 * i] = x_re[i] as f32;
+        out[2 * i + 1] = x_im[i] as f32;
+        i += 1;
+    }
+    (out, iters)
+}
+
+pub fn solve_sweep(
+    dims: GridDims,
+    dx: f64,
+    freqs: &[f64],
+    c: f64,
+    src_ijk: (usize, usize, usize),
+    damping: f64,
+    tol: f64,
+    max_iter: usize,
+    threads: usize,
+) -> (Vec<f32>, usize) {
+    let nf = freqs.len();
+    let per_freq = dims.total() * 2;
+    let mut out = vec![0.0f32; nf * per_freq];
+    let total_iters = solve_chunk(dims, dx, freqs, c, src_ijk, damping, tol, max_iter, &mut out, threads);
+    (out, total_iters)
+}
+
+fn solve_chunk(
+    dims: GridDims,
+    dx: f64,
+    freqs: &[f64],
+    c: f64,
+    src_ijk: (usize, usize, usize),
+    damping: f64,
+    tol: f64,
+    max_iter: usize,
+    out: &mut [f32],
+    threads: usize,
+) -> usize {
+    let nf = freqs.len();
+    if nf == 0 {
+        return 0;
+    }
+    if nf == 1 || threads <= 1 {
+        let per_freq = dims.total() * 2;
+        let mut sum_it: usize = 0;
+        let mut k: usize = 0;
+        while k < nf {
+            let (f_out, it) = solve_single_freq(dims, dx, freqs[k], c, src_ijk, damping, tol, max_iter);
+            out[k * per_freq..(k + 1) * per_freq].copy_from_slice(&f_out);
+            sum_it += it;
+            k += 1;
+        }
+        return sum_it;
+    }
+    let mid = nf / 2;
+    let t_left = threads / 2;
+    let t_right = threads - t_left;
+    let per_freq = dims.total() * 2;
+    let (f_left, f_right) = freqs.split_at(mid);
+    let (o_left, o_right) = out.split_at_mut(mid * per_freq);
+    let (it_l, it_r) = thread::join(
+        move || solve_chunk(dims, dx, f_left, c, src_ijk, damping, tol, max_iter, o_left, t_left),
+        move || solve_chunk(dims, dx, f_right, c, src_ijk, damping, tol, max_iter, o_right, t_right),
+    );
+    it_l + it_r
+}

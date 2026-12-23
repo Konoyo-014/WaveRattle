@@ -1,0 +1,169 @@
+// Plain-Rattle formally verified bounds-free inner-row FDTD stencil kernels (f32x16 unchecked-load/store).
+use core::simd::prelude::*;
+
+#[inline(always)]
+#[never_panics]
+unsafe fn load16(s: &[f32], start: usize) -> f32x16
+    requires { start + 16 ≤ length s.now }
+{
+    f32x16::from_slice_unchecked(s.get_unchecked(start..start + 16))
+}
+
+#[inline(always)]
+#[never_panics]
+unsafe fn store16(s: &mut [f32], start: usize, v: f32x16)
+    requires { start + 16 ≤ length s.old }
+    ensures { length s.new ≡ length s.old }
+{
+    v.copy_to_slice_unchecked(s.get_unchecked_mut(start..start + 16));
+}
+
+/// Verified bounds-free 7-point 3D FDTD inner-row kernel (1 <= x < nx - 1).
+#[inline(always)]
+#[never_panics]
+pub fn step7_row_verified(
+    pc: &[f32],
+    pp: &[f32],
+    pn: &mut [f32],
+    row: usize,
+    nx: usize,
+    sy: usize,
+    sz: usize,
+    c0: f32,
+    l2: f32,
+)
+    requires {
+        3 ≤ nx
+        × 1 ≤ sy
+        × sy ≤ sz
+        × sz ≤ row
+        × row + sz + nx ≤ length pc.now
+        × row + nx ≤ length pp.now
+        × row + nx ≤ length pn.old
+    }
+{
+    let vc0 = f32x16::splat(c0);
+    let vl2 = f32x16::splat(l2);
+    let limit = nx - 1;
+    let mut x: usize = 1;
+    while x < limit {
+        if x < 1 || limit - x < 16 {
+            break;
+        }
+        let i = row + x;
+        unsafe {
+            let center = load16(pc, i);
+            let prev = load16(pp, i);
+            let xm = load16(pc, i - 1);
+            let xp = load16(pc, i + 1);
+            let ym = load16(pc, i - sy);
+            let yp = load16(pc, i + sy);
+            let zm = load16(pc, i - sz);
+            let zp = load16(pc, i + sz);
+            let sum6 = (xm + xp) + (ym + yp) + (zm + zp);
+            let next = vc0 * center + vl2 * sum6 - prev;
+            store16(pn, i, next);
+        }
+        x += 16;
+    }
+    while x < limit {
+        if x < 1 {
+            break;
+        }
+        let i = row + x;
+        unsafe {
+            let sum6 = *pc.get_unchecked(i - 1) + *pc.get_unchecked(i + 1)
+                + *pc.get_unchecked(i - sy) + *pc.get_unchecked(i + sy)
+                + *pc.get_unchecked(i - sz) + *pc.get_unchecked(i + sz);
+            *pn.get_unchecked_mut(i) = c0 * *pc.get_unchecked(i) + l2 * sum6 - *pp.get_unchecked(i);
+        }
+        x += 1;
+    }
+}
+
+/// Verified bounds-free 27-point IWB compact 3D FDTD inner-row kernel (1 <= x < nx - 1).
+#[inline(always)]
+#[never_panics]
+pub fn step27_row_verified(
+    pc: &[f32],
+    pp: &[f32],
+    pn: &mut [f32],
+    row: usize,
+    nx: usize,
+    sy: usize,
+    sz: usize,
+    c0: f32,
+    w_a: f32,
+    w_e: f32,
+    w_c: f32,
+)
+    requires {
+        3 ≤ nx
+        × 1 ≤ sy
+        × sy + 1 ≤ sz
+        × sz + sy ≤ row
+        × row + sz + sy + nx ≤ length pc.now
+        × row + nx ≤ length pp.now
+        × row + nx ≤ length pn.old
+    }
+{
+    let vc0 = f32x16::splat(c0);
+    let vwa = f32x16::splat(w_a);
+    let vwe = f32x16::splat(w_e);
+    let vwc = f32x16::splat(w_c);
+    let limit = nx - 1;
+    let mut x: usize = 1;
+    while x < limit {
+        if x < 1 || limit - x < 16 {
+            break;
+        }
+        let i = row + x;
+        unsafe {
+            let center = load16(pc, i);
+            let prev = load16(pp, i);
+
+            let axial = (load16(pc, i - 1) + load16(pc, i + 1))
+                + (load16(pc, i - sy) + load16(pc, i + sy))
+                + (load16(pc, i - sz) + load16(pc, i + sz));
+
+            let edge = (load16(pc, i - 1 - sy) + load16(pc, i + 1 - sy))
+                + (load16(pc, i - 1 + sy) + load16(pc, i + 1 + sy))
+                + (load16(pc, i - 1 - sz) + load16(pc, i + 1 - sz))
+                + (load16(pc, i - 1 + sz) + load16(pc, i + 1 + sz))
+                + (load16(pc, i - sy - sz) + load16(pc, i + sy - sz))
+                + (load16(pc, i - sy + sz) + load16(pc, i + sy + sz));
+
+            let corner = (load16(pc, i - 1 - sy - sz) + load16(pc, i + 1 - sy - sz))
+                + (load16(pc, i - 1 + sy - sz) + load16(pc, i + 1 + sy - sz))
+                + (load16(pc, i - 1 - sy + sz) + load16(pc, i + 1 - sy + sz))
+                + (load16(pc, i - 1 + sy + sz) + load16(pc, i + 1 + sy + sz));
+
+            let next = vc0 * center + vwa * axial + vwe * edge + vwc * corner - prev;
+            store16(pn, i, next);
+        }
+        x += 16;
+    }
+    while x < limit {
+        if x < 1 {
+            break;
+        }
+        let i = row + x;
+        unsafe {
+            let axial = *pc.get_unchecked(i - 1) + *pc.get_unchecked(i + 1)
+                + *pc.get_unchecked(i - sy) + *pc.get_unchecked(i + sy)
+                + *pc.get_unchecked(i - sz) + *pc.get_unchecked(i + sz);
+            let edge = *pc.get_unchecked(i - 1 - sy) + *pc.get_unchecked(i + 1 - sy)
+                + *pc.get_unchecked(i - 1 + sy) + *pc.get_unchecked(i + 1 + sy)
+                + *pc.get_unchecked(i - 1 - sz) + *pc.get_unchecked(i + 1 - sz)
+                + *pc.get_unchecked(i - 1 + sz) + *pc.get_unchecked(i + 1 + sz)
+                + *pc.get_unchecked(i - sy - sz) + *pc.get_unchecked(i + sy - sz)
+                + *pc.get_unchecked(i - sy + sz) + *pc.get_unchecked(i + sy + sz);
+            let corner = *pc.get_unchecked(i - 1 - sy - sz) + *pc.get_unchecked(i + 1 - sy - sz)
+                + *pc.get_unchecked(i - 1 + sy - sz) + *pc.get_unchecked(i + 1 + sy - sz)
+                + *pc.get_unchecked(i - 1 - sy + sz) + *pc.get_unchecked(i + 1 - sy + sz)
+                + *pc.get_unchecked(i - 1 + sy + sz) + *pc.get_unchecked(i + 1 + sy + sz);
+            *pn.get_unchecked_mut(i) = c0 * *pc.get_unchecked(i) + w_a * axial + w_e * edge + w_c * corner - *pp.get_unchecked(i);
+        }
+        x += 1;
+    }
+}

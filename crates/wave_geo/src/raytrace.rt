@@ -1,0 +1,181 @@
+// Multi-Threaded Stochastic Acoustic Ray Tracer with BVH & Ambisonics ACN/SN3D
+#![dialect(Rust)]
+
+use std::thread;
+use wave_core::ambisonics::sn3d_weights;
+use crate::bvh::Bvh;
+use crate::ism::run_ism_shoebox;
+
+fn xorshift64(state: &mut u64) -> f32 {
+    let mut x = *state;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    *state = x;
+    ((x >> 40) as f32) * (1.0f32 / 16777216.0f32)
+}
+
+fn trace_batch(
+    bvh: &Bvh,
+    src: [f32; 3],
+    rec: [f32; 3],
+    rec_radius: f32,
+    fs: usize,
+    n_samples: usize,
+    absorption: f32,
+    scattering: f32,
+    n_rays: usize,
+    ambisonics_order: usize,
+    c: f32,
+    seed_offset: u64,
+    out: &mut [f32],
+) {
+    let n_ch = (ambisonics_order + 1) * (ambisonics_order + 1);
+    let rec_r2 = rec_radius * rec_radius;
+    let refl = (1.0f32 - absorption).max(0.0f32);
+    let max_dist = (n_samples as f32 / fs as f32) * c;
+    let mut weights = [0.0f32; 16];
+    let mut rng = 0x9e37_79b9_7f4a_7c15u64 ^ (seed_offset.wrapping_mul(0xbf58_476d_1ce4_e5b9u64) + 1);
+
+    let mut r_i: usize = 0;
+    while r_i < n_rays {
+        let z = 1.0f32 - 2.0f32 * xorshift64(&mut rng);
+        let phi = 6.2831853f32 * xorshift64(&mut rng);
+        let r_xy = (1.0f32 - z * z).max(0.0f32).sqrt();
+        let mut dir = [r_xy * phi.cos(), r_xy * phi.sin(), z];
+        let mut pos = src;
+        let mut energy = 1.0f32;
+        let mut dist_acc = 0.0f32;
+
+        let mut bounce: usize = 0;
+        while bounce < 64 && energy > 1e-4f32 && dist_acc < max_dist {
+            if let Some((t_hit, nrm)) = bvh.intersect(pos, dir) {
+                // Check receiver sphere intersection along segment [0, t_hit]
+                if bounce > 0 {
+                    let to_rec = [rec[0] - pos[0], rec[1] - pos[1], rec[2] - pos[2]];
+                    let proj = to_rec[0] * dir[0] + to_rec[1] * dir[1] + to_rec[2] * dir[2];
+                    if proj > 0.0f32 && proj < t_hit {
+                        let d2 = (to_rec[0] * to_rec[0] + to_rec[1] * to_rec[1] + to_rec[2] * to_rec[2]) - proj * proj;
+                        if d2 < rec_r2 {
+                            let d_tot = dist_acc + proj;
+                            let idx = ((d_tot / c) * (fs as f32)) as usize;
+                            if idx < n_samples {
+                                let amp = (energy / (n_rays as f32)).sqrt();
+                                // Arrival direction at receiver is -dir
+                                let used = sn3d_weights(-dir[0], -dir[1], -dir[2], ambisonics_order, &mut weights);
+                                let mut ch: usize = 0;
+                                while ch < used && ch < n_ch {
+                                    out[ch * n_samples + idx] += amp * weights[ch];
+                                    ch += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                pos = [pos[0] + dir[0] * t_hit, pos[1] + dir[1] * t_hit, pos[2] + dir[2] * t_hit];
+                dist_acc += t_hit;
+                energy *= refl;
+
+                // Specular vs Lambertian diffuse reflection
+                let d_dot_n = dir[0] * nrm[0] + dir[1] * nrm[1] + dir[2] * nrm[2];
+                let spec = [
+                    dir[0] - 2.0f32 * d_dot_n * nrm[0],
+                    dir[1] - 2.0f32 * d_dot_n * nrm[1],
+                    dir[2] - 2.0f32 * d_dot_n * nrm[2],
+                ];
+                if xorshift64(&mut rng) < scattering {
+                    // Diffuse cosine-weighted hemisphere around nrm
+                    let dz = 1.0f32 - 2.0f32 * xorshift64(&mut rng);
+                    let dphi = 6.2831853f32 * xorshift64(&mut rng);
+                    let dr = (1.0f32 - dz * dz).max(0.0f32).sqrt();
+                    let rx = nrm[0] + dr * dphi.cos();
+                    let ry = nrm[1] + dr * dphi.sin();
+                    let rz = nrm[2] + dz;
+                    let rlen = (rx * rx + ry * ry + rz * rz).sqrt().max(1e-8f32);
+                    dir = [rx / rlen, ry / rlen, rz / rlen];
+                } else {
+                    dir = spec;
+                }
+                bounce += 1;
+            } else {
+                break;
+            }
+        }
+        r_i += 1;
+    }
+}
+
+fn trace_parallel(
+    bvh: &Bvh,
+    src: [f32; 3],
+    rec: [f32; 3],
+    rec_radius: f32,
+    fs: usize,
+    n_samples: usize,
+    absorption: f32,
+    scattering: f32,
+    n_rays: usize,
+    ambisonics_order: usize,
+    c: f32,
+    seed_base: u64,
+    threads: usize,
+) -> Vec<f32> {
+    let n_ch = (ambisonics_order + 1) * (ambisonics_order + 1);
+    let total = n_ch * n_samples;
+    if threads <= 1 || n_rays < 1024 {
+        let mut out = vec![0.0f32; total];
+        trace_batch(
+            bvh, src, rec, rec_radius, fs, n_samples, absorption, scattering,
+            n_rays, ambisonics_order, c, seed_base, &mut out,
+        );
+        return out;
+    }
+    let mid_rays = n_rays / 2;
+    let t_left = threads / 2;
+    let t_right = threads - t_left;
+    let (mut left_out, right_out) = thread::join(
+        move || trace_parallel(
+            bvh, src, rec, rec_radius, fs, n_samples, absorption, scattering,
+            mid_rays, ambisonics_order, c, seed_base, t_left,
+        ),
+        move || trace_parallel(
+            bvh, src, rec, rec_radius, fs, n_samples, absorption, scattering,
+            n_rays - mid_rays, ambisonics_order, c, seed_base + 1000, t_right,
+        ),
+    );
+    let mut i: usize = 0;
+    while i < total {
+        left_out[i] += right_out[i];
+        i += 1;
+    }
+    left_out
+}
+
+pub fn run_raytrace_and_ism(
+    bvh: &Bvh,
+    room_dim_opt: Option<[f32; 3]>,
+    src: [f32; 3],
+    rec: [f32; 3],
+    fs: usize,
+    duration_s: f32,
+    absorption: f32,
+    scattering: f32,
+    n_rays: usize,
+    ism_order: i32,
+    ambisonics_order: usize,
+    threads: usize,
+) -> Vec<f32> {
+    let n_samples = ((duration_s * (fs as f32)) as usize).max(64);
+    let c = 343.0f32;
+    let mut out = trace_parallel(
+        bvh, src, rec, 0.5f32, fs, n_samples, absorption, scattering,
+        n_rays, ambisonics_order, c, 42, threads,
+    );
+    if let Some(dim) = room_dim_opt {
+        if ism_order >= 0 {
+            run_ism_shoebox(dim, src, rec, fs, n_samples, absorption, ism_order, ambisonics_order, c, &mut out);
+        }
+    }
+    out
+}

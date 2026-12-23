@@ -1,0 +1,114 @@
+// .wrnn binary weight format reader and AVX-512 SIMD MLP layers.
+#![dialect(Rust)]
+
+use crate::simd_ops::dot_f32x16;
+
+pub struct LinearLayer {
+    pub out_dim: usize,
+    pub in_dim: usize,
+    pub weight: Vec<f32>,
+    pub bias: Vec<f32>,
+}
+
+pub struct WrnnModel {
+    pub kind: u32, // 1 = POD-DeepONet, 2 = HergNet
+    pub in_dim: usize,
+    pub hidden: usize,
+    pub aux_dim: usize, // rank (POD) or n_waves (HergNet)
+    pub n_pts: usize,
+    pub layers: Vec<LinearLayer>,
+    pub pod_real: Vec<f32>,
+    pub pod_imag: Vec<f32>,
+    pub mean_real: Vec<f32>,
+    pub mean_imag: Vec<f32>,
+    pub dirs: Vec<f32>,
+}
+
+fn read_u32_le(bytes: &[u8], off: &mut usize) -> u32 {
+    let i = *off;
+    *off += 4;
+    u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]])
+}
+
+fn read_f32_vec(bytes: &[u8], off: &mut usize, count: usize) -> Vec<f32> {
+    let mut out = Vec::with_capacity(count);
+    let mut i: usize = 0;
+    while i < count {
+        let pos = *off + i * 4;
+        out.push(f32::from_le_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]));
+        i += 1;
+    }
+    *off += count * 4;
+    out
+}
+
+pub fn parse_wrnn(bytes: &[u8]) -> WrnnModel {
+    let mut off: usize = 4; // skip "WRNN"
+    let kind = read_u32_le(bytes, &mut off);
+    let _ver = read_u32_le(bytes, &mut off);
+    let in_dim = read_u32_le(bytes, &mut off) as usize;
+    let hidden = read_u32_le(bytes, &mut off) as usize;
+    let aux_dim = read_u32_le(bytes, &mut off) as usize;
+    let n_pts = read_u32_le(bytes, &mut off) as usize;
+    let n_layers = read_u32_le(bytes, &mut off) as usize;
+
+    let mut layers = Vec::with_capacity(n_layers);
+    let mut l: usize = 0;
+    while l < n_layers {
+        let od = read_u32_le(bytes, &mut off) as usize;
+        let id = read_u32_le(bytes, &mut off) as usize;
+        let w = read_f32_vec(bytes, &mut off, od * id);
+        let b = read_f32_vec(bytes, &mut off, od);
+        layers.push(LinearLayer { out_dim: od, in_dim: id, weight: w, bias: b });
+        l += 1;
+    }
+
+    if kind == 1 {
+        let pod_real = read_f32_vec(bytes, &mut off, aux_dim * n_pts);
+        let pod_imag = read_f32_vec(bytes, &mut off, aux_dim * n_pts);
+        let mean_real = read_f32_vec(bytes, &mut off, n_pts);
+        let mean_imag = read_f32_vec(bytes, &mut off, n_pts);
+        WrnnModel {
+            kind, in_dim, hidden, aux_dim, n_pts, layers,
+            pod_real, pod_imag, mean_real, mean_imag, dirs: Vec::new(),
+        }
+    } else {
+        let dirs = read_f32_vec(bytes, &mut off, aux_dim * 3);
+        WrnnModel {
+            kind, in_dim, hidden, aux_dim, n_pts: 0, layers,
+            pod_real: Vec::new(), pod_imag: Vec::new(), mean_real: Vec::new(), mean_imag: Vec::new(), dirs,
+        }
+    }
+}
+
+pub fn eval_mlp(layers: &[LinearLayer], input: &[f32], use_gelu: bool) -> Vec<f32> {
+    let mut cur = input.to_vec();
+    let last_idx = layers.len() - 1;
+    let mut l_i: usize = 0;
+    while l_i < layers.len() {
+        let lay = &layers[l_i];
+        let mut nxt = vec![0.0f32; lay.out_dim];
+        let mut o: usize = 0;
+        while o < lay.out_dim {
+            let row = &lay.weight[o * lay.in_dim..(o + 1) * lay.in_dim];
+            let z = if row.len() == cur.len() {
+                dot_f32x16(row, &cur) + lay.bias[o]
+            } else {
+                lay.bias[o]
+            };
+            nxt[o] = if l_i == last_idx {
+                z
+            } else if use_gelu {
+                // GELU approximation: 0.5 * z * (1 + tanh(sqrt(2/pi) * (z + 0.044715 * z^3)))
+                let t = 0.79788456f32 * (z + 0.044715f32 * z * z * z);
+                0.5f32 * z * (1.0f32 + t.tanh())
+            } else {
+                z.tanh()
+            };
+            o += 1;
+        }
+        cur = nxt;
+        l_i += 1;
+    }
+    cur
+}

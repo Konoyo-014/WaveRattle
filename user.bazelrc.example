@@ -1,0 +1,7 @@
+# Copy this file to user.bazelrc (gitignored) to customize local Bazel caches
+# or point to an external checkout of https://github.com/anthropics/rattle.
+#
+# startup --output_user_root=/path/to/bazel_out
+# common --disk_cache=/path/to/bazel_disk_cache
+# common --distdir=/path/to/bazel_distdir
+# common --override_module=rattle=/path/to/rattle/rattle

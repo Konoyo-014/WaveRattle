@@ -1,0 +1,560 @@
+{
+  "hardware": {
+    "host": "ubuntu-22.04-xeon-8336c-a800",
+    "gpu": "NVIDIA A800 80GB PCIe (GPU 1)",
+    "cpu": "Intel Xeon Platinum 8336C (64C/128T, AVX-512)"
+  },
+  "freqs_hz": [
+    160.0,
+    320.0,
+    480.0,
+    640.0,
+    800.0,
+    960.0,
+    1120.0,
+    1280.0,
+    1440.0,
+    1600.0,
+    1760.0,
+    1920.0,
+    2080.0,
+    2240.0,
+    2400.0,
+    2560.0,
+    2720.0,
+    2880.0,
+    3040.0,
+    3200.0,
+    3360.0,
+    3520.0,
+    3680.0,
+    3840.0,
+    4000.0,
+    4160.0,
+    4320.0,
+    4480.0,
+    4640.0,
+    4800.0,
+    4960.0,
+    5120.0,
+    5280.0,
+    5440.0,
+    5600.0,
+    5760.0,
+    5920.0,
+    6080.0,
+    6240.0,
+    6400.0,
+    6560.0,
+    6720.0,
+    6880.0,
+    7040.0,
+    7200.0,
+    7360.0,
+    7520.0,
+    7680.0,
+    7840.0,
+    8000.0,
+    8160.0,
+    8320.0,
+    8480.0,
+    8640.0,
+    8800.0,
+    8960.0,
+    9120.0,
+    9280.0,
+    9440.0,
+    9600.0,
+    9760.0,
+    9920.0,
+    10080.0,
+    10240.0,
+    10400.0,
+    10560.0,
+    10720.0,
+    10880.0,
+    11040.0,
+    11200.0,
+    11360.0,
+    11520.0,
+    11680.0,
+    11840.0,
+    12000.0,
+    12160.0,
+    12320.0,
+    12480.0,
+    12640.0,
+    12800.0,
+    12960.0,
+    13120.0,
+    13280.0,
+    13440.0,
+    13600.0,
+    13760.0,
+    13920.0,
+    14080.0,
+    14240.0,
+    14400.0,
+    14560.0,
+    14720.0,
+    14880.0,
+    15040.0,
+    15200.0,
+    15360.0,
+    15520.0,
+    15680.0,
+    15840.0,
+    16000.0
+  ],
+  "subset_10_freqs_hz": [
+    160.0,
+    800.0,
+    1600.0,
+    3200.0,
+    5120.0,
+    7040.0,
+    8960.0,
+    11040.0,
+    13120.0,
+    16000.0
+  ],
+  "subjects": {
+    "pp1": {
+      "mesh_info": {
+        "raw_faces": 283072,
+        "raw_watertight": true,
+        "faces": 14000,
+        "verts": 7002,
+        "watertight": true,
+        "volume_m3": 0.004278111415106266,
+        "pinna_edge_mm": 4.052311234452812,
+        "cranium_edge_mm": 6.593350578638061,
+        "left_face": 12177,
+        "right_face": 1305,
+        "left_xyz": [
+          0.003946590029587548,
+          0.07605985757725785,
+          0.00016993084594504396
+        ],
+        "right_xyz": [
+          0.002620748368810172,
+          -0.07599259980778815,
+          -0.00107791896042835
+        ]
+      },
+      "sim_nn_mean_deg": 1.7018384856787014,
+      "sim_nn_max_deg": 3.148731910119855,
+      "hutubs_sim_vs_meas": {
+        "ref_label": "HUTUBS_Official_Sim_vs_Meas",
+        "sd_broadband_db": 5.015109433435972,
+        "sd_pinna_4_14k_db": 4.92799382458993,
+        "itd_full_mae_us": 25.90702947845805,
+        "itd_horiz_mae_us": 24.628369866465114,
+        "ild_broadband_mae_db": 3.9265684359862334,
+        "ild_hf_4_14k_mae_db": 4.091854885345704,
+        "n1_notch_pred_khz": 7.36,
+        "n1_notch_ref_khz": 8.48,
+        "n2_notch_pred_khz": 10.56,
+        "n2_notch_ref_khz": 10.56
+      },
+      "solvers": {
+        "waverattle_cuda": {
+          "wall_s": 295.27202454023063,
+          "s_per_freq_dual_ear": 2.9527202454023063,
+          "n_freqs_timed": 100,
+          "vs_measured": {
+            "ref_label": "Measured",
+            "sd_broadband_db": 7.1970415115356445,
+            "sd_pinna_4_14k_db": 7.845019340515137,
+            "itd_full_mae_us": 27.246959389816535,
+            "itd_horiz_mae_us": 29.289493575207857,
+            "ild_broadband_mae_db": 6.079066276550293,
+            "ild_hf_4_14k_mae_db": 6.953670978546143,
+            "n1_notch_pred_khz": 5.12,
+            "n1_notch_ref_khz": 8.48,
+            "n2_notch_pred_khz": 13.28,
+            "n2_notch_ref_khz": 10.56
+          },
+          "vs_hutubs_sim": {
+            "ref_label": "HUTUBS_Sim",
+            "sd_broadband_db": 7.066547870635986,
+            "sd_pinna_4_14k_db": 8.061391830444336,
+            "itd_full_mae_us": 11.616161616161616,
+            "itd_horiz_mae_us": 14.361300075585795,
+            "ild_broadband_mae_db": 5.259823322296143,
+            "ild_hf_4_14k_mae_db": 6.421746253967285,
+            "n1_notch_pred_khz": 5.12,
+            "n1_notch_ref_khz": 7.2,
+            "n2_notch_pred_khz": 13.28,
+            "n2_notch_ref_khz": 10.56
+          }
+        },
+        "waverattle_cpu_64c": {
+          "wall_s": 379.4302657991648,
+          "s_per_freq_dual_ear": 3.794302657991648,
+          "n_freqs_timed": 100,
+          "projected_100freq_s": 379.4302657991648,
+          "vs_measured": {
+            "ref_label": "Measured",
+            "sd_broadband_db": 7.196101665496826,
+            "sd_pinna_4_14k_db": 7.892463684082031,
+            "itd_full_mae_us": 25.9121830550402,
+            "itd_horiz_mae_us": 26.077097505668934,
+            "ild_broadband_mae_db": 6.0162739753723145,
+            "ild_hf_4_14k_mae_db": 6.947188377380371,
+            "n1_notch_pred_khz": 5.12,
+            "n1_notch_ref_khz": 8.48,
+            "n2_notch_pred_khz": 13.28,
+            "n2_notch_ref_khz": 10.56
+          },
+          "vs_hutubs_sim": {
+            "ref_label": "HUTUBS_Sim",
+            "sd_broadband_db": 7.146199703216553,
+            "sd_pinna_4_14k_db": 8.190045356750488,
+            "itd_full_mae_us": 10.168006596578026,
+            "itd_horiz_mae_us": 10.896951373141855,
+            "ild_broadband_mae_db": 5.185553550720215,
+            "ild_hf_4_14k_mae_db": 6.4197587966918945,
+            "n1_notch_pred_khz": 5.12,
+            "n1_notch_ref_khz": 7.2,
+            "n2_notch_pred_khz": 13.28,
+            "n2_notch_ref_khz": 10.56
+          }
+        },
+        "numcalc_64core": {
+          "wall_s_100freq_dual_ear": 783.9489496648312,
+          "s_per_freq_dual_ear": 7.839489496648311,
+          "flags": "-adapt_fmmlength -nitermax 500",
+          "sd_vs_waverattle_cuda_10_16khz_db": 2.483897541054691,
+          "vs_measured": {
+            "ref_label": "Measured",
+            "sd_broadband_db": 7.5444658852346365,
+            "sd_pinna_4_14k_db": 8.386168029370612,
+            "itd_full_mae_us": 608.7920016491446,
+            "itd_horiz_mae_us": 785.2103804484756,
+            "ild_broadband_mae_db": 6.124411260172632,
+            "ild_hf_4_14k_mae_db": 7.083344144351165,
+            "n1_notch_pred_khz": 5.12,
+            "n1_notch_ref_khz": 8.48,
+            "n2_notch_pred_khz": 13.12,
+            "n2_notch_ref_khz": 10.56
+          },
+          "vs_hutubs_sim": {
+            "ref_label": "HUTUBS_Sim",
+            "sd_broadband_db": 7.647247021590997,
+            "sd_pinna_4_14k_db": 8.806773018217932,
+            "itd_full_mae_us": 593.5013399299114,
+            "itd_horiz_mae_us": 773.5575711766189,
+            "ild_broadband_mae_db": 5.52713989819085,
+            "ild_hf_4_14k_mae_db": 6.669952633642834,
+            "n1_notch_pred_khz": 5.12,
+            "n1_notch_ref_khz": 7.2,
+            "n2_notch_pred_khz": 13.12,
+            "n2_notch_ref_khz": 10.56
+          }
+        },
+        "bempp_cl_opencl_gpu": {
+          "wall_s_10freq_dual_ear": 524.310882108286,
+          "s_per_freq_dual_ear": 52.431088210828605,
+          "projected_100freq_dual_ear_s": 5243.10882108286,
+          "sd_vs_waverattle_cuda_10freq_db": 2.7212858682702694
+        }
+      }
+    },
+    "pp3": {
+      "mesh_info": {
+        "raw_faces": 227494,
+        "raw_watertight": true,
+        "faces": 14000,
+        "verts": 7002,
+        "watertight": true,
+        "volume_m3": 0.005494180060796051,
+        "pinna_edge_mm": 2.8665931525803714,
+        "cranium_edge_mm": 9.026280175813056,
+        "left_face": 7785,
+        "right_face": 3502,
+        "left_xyz": [
+          0.0037710102047896765,
+          0.07508536780655631,
+          4.5976013052182546e-05
+        ],
+        "right_xyz": [
+          0.0027584706895525907,
+          -0.07672671298917559,
+          0.0003391821921119778
+        ]
+      },
+      "sim_nn_mean_deg": 1.7018384856787014,
+      "sim_nn_max_deg": 3.148731910119855,
+      "hutubs_sim_vs_meas": {
+        "ref_label": "HUTUBS_Official_Sim_vs_Meas",
+        "sd_broadband_db": 9.444568979157099,
+        "sd_pinna_4_14k_db": 9.7536999597309,
+        "itd_full_mae_us": 39.162028447742735,
+        "itd_horiz_mae_us": 28.65961199294533,
+        "ild_broadband_mae_db": 6.734259489552401,
+        "ild_hf_4_14k_mae_db": 7.301191249642035,
+        "n1_notch_pred_khz": 8.32,
+        "n1_notch_ref_khz": 9.76,
+        "n2_notch_pred_khz": 11.52,
+        "n2_notch_ref_khz": 14.4
+      },
+      "solvers": {
+        "waverattle_cuda": {
+          "wall_s": 315.0954211112112,
+          "s_per_freq_dual_ear": 3.150954211112112,
+          "n_freqs_timed": 100,
+          "vs_measured": {
+            "ref_label": "Measured",
+            "sd_broadband_db": 9.691224098205566,
+            "sd_pinna_4_14k_db": 10.440110206604004,
+            "itd_full_mae_us": 38.60028860028861,
+            "itd_horiz_mae_us": 28.91156462585033,
+            "ild_broadband_mae_db": 7.6147260665893555,
+            "ild_hf_4_14k_mae_db": 8.570328712463379,
+            "n1_notch_pred_khz": 6.88,
+            "n1_notch_ref_khz": 9.76,
+            "n2_notch_pred_khz": 15.36,
+            "n2_notch_ref_khz": 14.4
+          },
+          "vs_hutubs_sim": {
+            "ref_label": "HUTUBS_Sim",
+            "sd_broadband_db": 6.463667392730713,
+            "sd_pinna_4_14k_db": 7.0524373054504395,
+            "itd_full_mae_us": 14.435168006596578,
+            "itd_horiz_mae_us": 23.431594860166292,
+            "ild_broadband_mae_db": 4.968796730041504,
+            "ild_hf_4_14k_mae_db": 5.73469877243042,
+            "n1_notch_pred_khz": 6.88,
+            "n1_notch_ref_khz": 8.32,
+            "n2_notch_pred_khz": 15.36,
+            "n2_notch_ref_khz": 11.52
+          }
+        },
+        "waverattle_cpu_64c": {
+          "wall_s_10freq": 36.96037833765149,
+          "s_per_freq_dual_ear": 3.696037833765149,
+          "n_freqs_timed": 10,
+          "projected_100freq_s": 369.6037833765149
+        }
+      }
+    },
+    "pp12": {
+      "mesh_info": {
+        "raw_faces": 320972,
+        "raw_watertight": true,
+        "faces": 14000,
+        "verts": 7002,
+        "watertight": true,
+        "volume_m3": 0.0049014476467492876,
+        "pinna_edge_mm": 3.4739592542662585,
+        "cranium_edge_mm": 7.680709839373116,
+        "left_face": 13225,
+        "right_face": 5376,
+        "left_xyz": [
+          5.5056043038695684e-05,
+          0.06899982865924613,
+          0.0012467764374197753
+        ],
+        "right_xyz": [
+          0.0015128080243047987,
+          -0.07163873804135097,
+          0.0022662909276685767
+        ]
+      },
+      "sim_nn_mean_deg": 1.7018384856787014,
+      "sim_nn_max_deg": 3.148731910119855,
+      "hutubs_sim_vs_meas": {
+        "ref_label": "HUTUBS_Official_Sim_vs_Meas",
+        "sd_broadband_db": 6.94275666363995,
+        "sd_pinna_4_14k_db": 7.448573835073916,
+        "itd_full_mae_us": 20.87198515769945,
+        "itd_horiz_mae_us": 12.786596119929463,
+        "ild_broadband_mae_db": 5.380828916080984,
+        "ild_hf_4_14k_mae_db": 6.296561617573817,
+        "n1_notch_pred_khz": 8.0,
+        "n1_notch_ref_khz": 9.28,
+        "n2_notch_pred_khz": 10.72,
+        "n2_notch_ref_khz": 9.6
+      },
+      "solvers": {
+        "waverattle_cuda": {
+          "wall_s": 281.78113630600274,
+          "s_per_freq_dual_ear": 2.817811363060027,
+          "n_freqs_timed": 100,
+          "vs_measured": {
+            "ref_label": "Measured",
+            "sd_broadband_db": 7.971616268157959,
+            "sd_pinna_4_14k_db": 8.51450252532959,
+            "itd_full_mae_us": 28.854875283446713,
+            "itd_horiz_mae_us": 24.250440917107582,
+            "ild_broadband_mae_db": 7.526284217834473,
+            "ild_hf_4_14k_mae_db": 8.81466293334961,
+            "n1_notch_pred_khz": 7.68,
+            "n1_notch_ref_khz": 9.28,
+            "n2_notch_pred_khz": 10.4,
+            "n2_notch_ref_khz": 9.6
+          },
+          "vs_hutubs_sim": {
+            "ref_label": "HUTUBS_Sim",
+            "sd_broadband_db": 4.727330207824707,
+            "sd_pinna_4_14k_db": 5.517815589904785,
+            "itd_full_mae_us": 21.907854050711194,
+            "itd_horiz_mae_us": 26.203073822121443,
+            "ild_broadband_mae_db": 4.802427768707275,
+            "ild_hf_4_14k_mae_db": 5.85282564163208,
+            "n1_notch_pred_khz": 7.68,
+            "n1_notch_ref_khz": 8.0,
+            "n2_notch_pred_khz": 10.4,
+            "n2_notch_ref_khz": 10.72
+          }
+        },
+        "waverattle_cpu_64c": {
+          "wall_s_10freq": 32.1812365539372,
+          "s_per_freq_dual_ear": 3.2181236553937196,
+          "n_freqs_timed": 10,
+          "projected_100freq_s": 321.81236553937197
+        }
+      }
+    },
+    "pp16": {
+      "mesh_info": {
+        "raw_faces": 363904,
+        "raw_watertight": true,
+        "faces": 14000,
+        "verts": 7002,
+        "watertight": false,
+        "volume_m3": 0.006066361795683549,
+        "pinna_edge_mm": 3.8254036286427406,
+        "cranium_edge_mm": 7.504137228683874,
+        "left_face": 5378,
+        "right_face": 5057,
+        "left_xyz": [
+          0.001001795020031975,
+          0.07720805470428188,
+          0.003732229294730079
+        ],
+        "right_xyz": [
+          -0.005702707579297046,
+          -0.07361641590649153,
+          -0.004488676564389602
+        ]
+      },
+      "sim_nn_mean_deg": 1.7018384856787014,
+      "sim_nn_max_deg": 3.148731910119855,
+      "hutubs_sim_vs_meas": {
+        "ref_label": "HUTUBS_Official_Sim_vs_Meas",
+        "sd_broadband_db": 9.006222799299403,
+        "sd_pinna_4_14k_db": 9.702687855449353,
+        "itd_full_mae_us": 30.936920222634505,
+        "itd_horiz_mae_us": 22.61274880322499,
+        "ild_broadband_mae_db": 6.157888773317794,
+        "ild_hf_4_14k_mae_db": 7.069863470894279,
+        "n1_notch_pred_khz": 7.68,
+        "n1_notch_ref_khz": 9.92,
+        "n2_notch_pred_khz": 12.16,
+        "n2_notch_ref_khz": 10.08
+      },
+      "solvers": {
+        "waverattle_cuda": {
+          "wall_s": 305.5181303881109,
+          "s_per_freq_dual_ear": 3.055181303881109,
+          "n_freqs_timed": 100,
+          "vs_measured": {
+            "ref_label": "Measured",
+            "sd_broadband_db": 8.755441665649414,
+            "sd_pinna_4_14k_db": 9.86691665649414,
+            "itd_full_mae_us": 29.60214388785817,
+            "itd_horiz_mae_us": 19.148400100781046,
+            "ild_broadband_mae_db": 8.0272216796875,
+            "ild_hf_4_14k_mae_db": 9.973295211791992,
+            "n1_notch_pred_khz": 7.68,
+            "n1_notch_ref_khz": 9.92,
+            "n2_notch_pred_khz": 11.2,
+            "n2_notch_ref_khz": 10.08
+          },
+          "vs_hutubs_sim": {
+            "ref_label": "HUTUBS_Sim",
+            "sd_broadband_db": 6.693325996398926,
+            "sd_pinna_4_14k_db": 7.319565296173096,
+            "itd_full_mae_us": 12.136672850958563,
+            "itd_horiz_mae_us": 27.399848828420247,
+            "ild_broadband_mae_db": 7.106067180633545,
+            "ild_hf_4_14k_mae_db": 8.70036792755127,
+            "n1_notch_pred_khz": 7.68,
+            "n1_notch_ref_khz": 7.68,
+            "n2_notch_pred_khz": 11.2,
+            "n2_notch_ref_khz": 12.16
+          }
+        },
+        "waverattle_cpu_64c": {
+          "wall_s_10freq": 43.77370527014136,
+          "s_per_freq_dual_ear": 4.377370527014136,
+          "n_freqs_timed": 10,
+          "projected_100freq_s": 437.73705270141363
+        }
+      }
+    }
+  },
+  "mesh_scaling": [
+    {
+      "target_faces": 2000,
+      "actual_faces": 2000,
+      "waverattle_cuda_s_per_freq_dual": 0.1899916703502337,
+      "waverattle_cpu_64c_s_per_freq_dual": 0.707862618068854,
+      "numcalc_64c_s_per_freq_dual": null,
+      "bempp_cl_opencl_gpu_s_per_freq_dual": 4.791654642671347
+    },
+    {
+      "target_faces": 5000,
+      "actual_faces": 5000,
+      "waverattle_cuda_s_per_freq_dual": 0.7040752867857615,
+      "waverattle_cpu_64c_s_per_freq_dual": 0.4221365333845218,
+      "numcalc_64c_s_per_freq_dual": 12.21923054009676,
+      "bempp_cl_opencl_gpu_s_per_freq_dual": 10.350165419280529
+    },
+    {
+      "target_faces": 10000,
+      "actual_faces": 10000,
+      "waverattle_cuda_s_per_freq_dual": 1.6257443614304066,
+      "waverattle_cpu_64c_s_per_freq_dual": 1.3817954330394666,
+      "numcalc_64c_s_per_freq_dual": 20.76065221677224,
+      "bempp_cl_opencl_gpu_s_per_freq_dual": 31.892711386084557
+    },
+    {
+      "target_faces": 15000,
+      "actual_faces": 15000,
+      "waverattle_cuda_s_per_freq_dual": 2.193970556060473,
+      "waverattle_cpu_64c_s_per_freq_dual": 3.373439441124598,
+      "numcalc_64c_s_per_freq_dual": 44.20390869056185,
+      "bempp_cl_opencl_gpu_s_per_freq_dual": 61.0517782792449
+    },
+    {
+      "target_faces": 20000,
+      "actual_faces": 20000,
+      "waverattle_cuda_s_per_freq_dual": 3.0890246567626796,
+      "waverattle_cpu_64c_s_per_freq_dual": 10.479258809859553,
+      "numcalc_64c_s_per_freq_dual": null,
+      "bempp_cl_opencl_gpu_s_per_freq_dual": null
+    }
+  ],
+  "analytical_sphere": {
+    "waverattle_cuda": {
+      "wall_s": 0.6427894439548254,
+      "sd_vs_mie_db": 0.14123947928125913
+    },
+    "waverattle_cpu": {
+      "wall_s": 1.4128203261643648,
+      "sd_vs_mie_db": 0.14135625271851104
+    },
+    "numcalc_64core": {
+      "wall_s": 5.69942345097661,
+      "sd_vs_mie_db": 0.19647138397719457
+    },
+    "bempp_cl_opencl_gpu": {
+      "wall_s": 62.66515048034489,
+      "s_per_freq": 7.833143810043111,
+      "sd_vs_mie_db": 0.12708612632583835
+    }
+  }
+}

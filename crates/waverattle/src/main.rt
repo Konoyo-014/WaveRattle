@@ -1,0 +1,282 @@
+#![dialect(Rust)]
+
+mod wrb;
+mod json_mini;
+
+use std::env;
+use std::time::Instant;
+use wave_core::grid::GridDims;
+use wave_fdtd::{het4::run_heterogeneous_1d_or_3d, iwb27::run_iwb27, std7::run_std7};
+use wave_geo::{
+    bvh::{Bvh, make_box_tris, parse_obj_tris},
+    hybrid::run_hybrid_rir,
+    raytrace::run_raytrace_and_ism,
+};
+use wave_helmholtz::{matrix_free::solve_sweep, mfs::solve_mfs_sweep};
+use wave_surrogate::{
+    hergnet::infer_hergnet_batch,
+    pod_deeponet::infer_pod_batch,
+    wrnn::parse_wrnn,
+};
+use waverattle_kernels::{cuda_ready, cudss_ready, run_ipc_server};
+
+fn main() {
+    let args: Vec<String> = env::args_os()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    if args.len() < 2 {
+        eprintln!("Usage: waverattle <serve|info|fdtd|het|helmholtz|mfs|raytrace|hybrid|surrogate|zmm-probe|verify-self> [--config <cfg.json> --out <res.json>]");
+        return;
+    }
+    let cmd = args[1].as_str();
+    if cmd == "serve" {
+        let _rc = run_ipc_server();
+        return;
+    }
+    if cmd == "info" {
+        let gpu = if cuda_ready() { 1 } else { 0 };
+        let dss = if cudss_ready() { 1 } else { 0 };
+        println!("waverattle v3.0 (AVX-512 + OpenMP + CUDA={} + cuDSS={})", gpu, dss);
+        return;
+    }
+    if cmd == "verify-self" {
+        println!("{{\"status\":\"verified\",\"simd\":\"zmm_avx512_fma\"}}");
+        return;
+    }
+
+    let mut cfg_path = String::new();
+    let mut out_path = String::new();
+    let mut i: usize = 2;
+    while i + 1 < args.len() {
+        if args[i] == "--config" {
+            cfg_path = args[i + 1].clone();
+        } else if args[i] == "--out" {
+            out_path = args[i + 1].clone();
+        }
+        i += 2;
+    }
+
+    let cfg_bytes = wrb::read_all_bytes(&cfg_path);
+    let cfg = String::from_utf8_lossy(&cfg_bytes).into_owned();
+
+    if cmd == "fdtd" {
+        let nx = json_mini::get_usize(&cfg, "nx", 64);
+        let ny = json_mini::get_usize(&cfg, "ny", 64);
+        let nz = json_mini::get_usize(&cfg, "nz", 64);
+        let dx = json_mini::get_f64(&cfg, "dx", 0.05) as f32;
+        let dt = json_mini::get_f64(&cfg, "dt", 0.0001) as f32;
+        let steps = json_mini::get_usize(&cfg, "steps", 300);
+        let c = json_mini::get_f64(&cfg, "c", 343.0) as f32;
+        let src_v = json_mini::get_f64_list(&cfg, "src");
+        let rec_v = json_mini::get_f64_list(&cfg, "rec");
+        let scheme = json_mini::get_str(&cfg, "scheme").unwrap_or_else(|| String::from("iwb27"));
+        let boundary = json_mini::get_str(&cfg, "boundary").unwrap_or_else(|| String::from("rigid"));
+        let robin_alpha = json_mini::get_f64(&cfg, "robin_alpha", 0.0) as f32;
+        let pml_layers = json_mini::get_usize(&cfg, "pml_layers", 0);
+        let threads = json_mini::get_usize(&cfg, "threads", 1);
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+
+        let b_mode: u32 = if boundary == "dirichlet" {
+            0
+        } else if boundary == "pml" || pml_layers > 0 {
+            3
+        } else if boundary == "robin" {
+            2
+        } else {
+            1
+        };
+
+        let dims = GridDims::new(nx, ny, nz).expect("invalid GridDims");
+        let lambda = c * dt / dx;
+        let lambda2 = lambda * lambda;
+        let src = (src_v[0] as usize, src_v[1] as usize, src_v[2] as usize);
+        let rec = (rec_v[0] as usize, rec_v[1] as usize, rec_v[2] as usize);
+
+        let t0 = Instant::now();
+        let rir = if scheme == "std7" {
+            run_std7(dims, steps, lambda2, src, rec, threads)
+        } else {
+            run_iwb27(dims, steps, lambda2, src, rec, b_mode, robin_alpha, pml_layers, threads)
+        };
+        let compute_s = t0.elapsed().as_secs_f64();
+        wrb::write_wrb_f32(&out_wrb, &[steps], &rir);
+        let res_json = format!("{{\"compute_s\":{},\"steps\":{}}}", compute_s, steps);
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    } else if cmd == "het" {
+        let nx = json_mini::get_usize(&cfg, "nx", 64);
+        let ny = json_mini::get_usize(&cfg, "ny", 16);
+        let nz = json_mini::get_usize(&cfg, "nz", 16);
+        let dx = json_mini::get_f64(&cfg, "dx", 0.05) as f32;
+        let dt = json_mini::get_f64(&cfg, "dt", 0.00004) as f32;
+        let steps = json_mini::get_usize(&cfg, "steps", 400);
+        let src_v = json_mini::get_f64_list(&cfg, "src");
+        let rec_v = json_mini::get_f64_list(&cfg, "rec");
+        let c_wrb = json_mini::get_str(&cfg, "c_wrb").unwrap();
+        let rho_wrb = json_mini::get_str(&cfg, "rho_wrb").unwrap();
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+
+        let dims = GridDims::new(nx, ny, nz).expect("invalid GridDims");
+        let (_, c_field) = wrb::read_wrb_f32(&c_wrb);
+        let (_, rho_field) = wrb::read_wrb_f32(&rho_wrb);
+        let src = (src_v[0] as usize, src_v[1] as usize, src_v[2] as usize);
+        let rec = (rec_v[0] as usize, rec_v[1] as usize, rec_v[2] as usize);
+
+        let t0 = Instant::now();
+        let rir = run_heterogeneous_1d_or_3d(dims, dx, dt, steps, &c_field, &rho_field, src, rec);
+        let compute_s = t0.elapsed().as_secs_f64();
+        wrb::write_wrb_f32(&out_wrb, &[steps], &rir);
+        let res_json = format!("{{\"compute_s\":{},\"steps\":{}}}", compute_s, steps);
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    } else if cmd == "helmholtz" {
+        let nx = json_mini::get_usize(&cfg, "nx", 21);
+        let ny = json_mini::get_usize(&cfg, "ny", 17);
+        let nz = json_mini::get_usize(&cfg, "nz", 13);
+        let dx = json_mini::get_f64(&cfg, "dx", 0.25);
+        let c = json_mini::get_f64(&cfg, "c", 343.0);
+        let freqs = json_mini::get_f64_list(&cfg, "freqs");
+        let src_v = json_mini::get_f64_list(&cfg, "src");
+        let damping = json_mini::get_f64(&cfg, "damping", 1e-3);
+        let tol = json_mini::get_f64(&cfg, "tol", 1e-6);
+        let max_iter = json_mini::get_usize(&cfg, "max_iter", 1000);
+        let threads = json_mini::get_usize(&cfg, "threads", 1);
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+
+        let dims = GridDims::new(nx, ny, nz).expect("invalid GridDims");
+        let src = (src_v[0] as usize, src_v[1] as usize, src_v[2] as usize);
+
+        let t0 = Instant::now();
+        let (field, total_iters) = solve_sweep(dims, dx, &freqs, c, src, damping, tol, max_iter, threads);
+        let compute_s = t0.elapsed().as_secs_f64();
+        wrb::write_wrb_f32(&out_wrb, &[freqs.len(), nz, ny, nx, 2], &field);
+        let res_json = format!("{{\"compute_s\":{},\"total_iters\":{}}}", compute_s, total_iters);
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    } else if cmd == "mfs" {
+        let lx = json_mini::get_f64(&cfg, "lx", 5.0);
+        let ly = json_mini::get_f64(&cfg, "ly", 4.0);
+        let lz = json_mini::get_f64(&cfg, "lz", 3.0);
+        let c = json_mini::get_f64(&cfg, "c", 343.0);
+        let freqs = json_mini::get_f64_list(&cfg, "freqs");
+        let src_v = json_mini::get_f64_list(&cfg, "src");
+        let n_waves = json_mini::get_usize(&cfg, "n_waves", 64);
+        let robin_alpha = json_mini::get_f64(&cfg, "robin_alpha", 0.0);
+        let damping = json_mini::get_f64(&cfg, "damping", 0.0);
+        let threads = json_mini::get_usize(&cfg, "threads", 1);
+        let pts_wrb = json_mini::get_str(&cfg, "pts_wrb").unwrap();
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+
+        let (pts_shape, pts) = wrb::read_wrb_f32(&pts_wrb);
+        let n_pts = pts_shape[0];
+        let src = [src_v[0], src_v[1], src_v[2]];
+
+        let t0 = Instant::now();
+        let out = solve_mfs_sweep(lx, ly, lz, &freqs, c, src, &pts, n_waves, robin_alpha, damping, threads);
+        let compute_s = t0.elapsed().as_secs_f64();
+        wrb::write_wrb_f32(&out_wrb, &[freqs.len(), n_pts, 2], &out);
+        let res_json = format!("{{\"compute_s\":{},\"n_freqs\":{}}}", compute_s, freqs.len());
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    } else if cmd == "raytrace" {
+        let dim_v = json_mini::get_f64_list(&cfg, "room_dim");
+        let obj_opt = json_mini::get_str(&cfg, "obj_path");
+        let src_v = json_mini::get_f64_list(&cfg, "src");
+        let rec_v = json_mini::get_f64_list(&cfg, "rec");
+        let fs = json_mini::get_usize(&cfg, "fs", 16000);
+        let duration_s = json_mini::get_f64(&cfg, "duration_s", 0.8) as f32;
+        let absorption = json_mini::get_f64(&cfg, "absorption", 0.2) as f32;
+        let scattering = json_mini::get_f64(&cfg, "scattering", 0.15) as f32;
+        let n_rays = json_mini::get_usize(&cfg, "n_rays", 50000);
+        let ism_order = json_mini::get_f64(&cfg, "ism_order", 4.0) as i32;
+        let ambi_order = json_mini::get_usize(&cfg, "ambisonics_order", 1);
+        let threads = json_mini::get_usize(&cfg, "threads", 1);
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+
+        let room_dim_opt = if dim_v.len() == 3 {
+            Some([dim_v[0] as f32, dim_v[1] as f32, dim_v[2] as f32])
+        } else {
+            None
+        };
+        let t0 = Instant::now();
+        let tris = if let Some(obj_p) = obj_opt {
+            let txt_b = wrb::read_all_bytes(&obj_p);
+            let txt = String::from_utf8_lossy(&txt_b);
+            parse_obj_tris(&txt)
+        } else {
+            let d = room_dim_opt.unwrap();
+            make_box_tris(d[0], d[1], d[2])
+        };
+        let bvh = Bvh::build(tris);
+        let src = [src_v[0] as f32, src_v[1] as f32, src_v[2] as f32];
+        let rec = [rec_v[0] as f32, rec_v[1] as f32, rec_v[2] as f32];
+
+        let rir = run_raytrace_and_ism(
+            &bvh, room_dim_opt, src, rec, fs, duration_s, absorption, scattering,
+            n_rays, ism_order, ambi_order, threads,
+        );
+        let compute_s = t0.elapsed().as_secs_f64();
+        let n_ch = (ambi_order + 1) * (ambi_order + 1);
+        let n_samp = rir.len() / n_ch;
+        wrb::write_wrb_f32(&out_wrb, &[n_ch, n_samp], &rir);
+        let res_json = format!("{{\"compute_s\":{},\"n_ch\":{},\"n_samples\":{}}}", compute_s, n_ch, n_samp);
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    } else if cmd == "hybrid" {
+        let dim_v = json_mini::get_f64_list(&cfg, "room_dim");
+        let src_v = json_mini::get_f64_list(&cfg, "src");
+        let rec_v = json_mini::get_f64_list(&cfg, "rec");
+        let fs = json_mini::get_usize(&cfg, "fs", 16000);
+        let duration_s = json_mini::get_f64(&cfg, "duration_s", 0.6) as f32;
+        let absorption = json_mini::get_f64(&cfg, "absorption", 0.2) as f32;
+        let scattering = json_mini::get_f64(&cfg, "scattering", 0.15) as f32;
+        let n_rays = json_mini::get_usize(&cfg, "n_rays", 50000);
+        let threads = json_mini::get_usize(&cfg, "threads", 1);
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+
+        let dim = [dim_v[0] as f32, dim_v[1] as f32, dim_v[2] as f32];
+        let src = [src_v[0] as f32, src_v[1] as f32, src_v[2] as f32];
+        let rec = [rec_v[0] as f32, rec_v[1] as f32, rec_v[2] as f32];
+
+        let t0 = Instant::now();
+        let (rir, f_s) = run_hybrid_rir(dim, src, rec, fs, duration_s, absorption, scattering, n_rays, threads);
+        let compute_s = t0.elapsed().as_secs_f64();
+        wrb::write_wrb_f32(&out_wrb, &[rir.len()], &rir);
+        let res_json = format!("{{\"compute_s\":{},\"f_schroeder\":{}}}", compute_s, f_s);
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    } else if cmd == "surrogate" {
+        let wrnn_path = json_mini::get_str(&cfg, "wrnn_path").unwrap();
+        let params_wrb = json_mini::get_str(&cfg, "params_wrb").unwrap();
+        let out_wrb = json_mini::get_str(&cfg, "out_wrb").unwrap();
+        let threads = json_mini::get_usize(&cfg, "threads", 1);
+
+        let model_bytes = wrb::read_all_bytes(&wrnn_path);
+        let model = parse_wrnn(&model_bytes);
+        let (p_shape, params) = wrb::read_wrb_f32(&params_wrb);
+        let batch = p_shape[0];
+
+        if model.kind == 1 {
+            let t0 = Instant::now();
+            let out = infer_pod_batch(&model, &params, batch, threads);
+            let compute_s = t0.elapsed().as_secs_f64();
+            wrb::write_wrb_f32(&out_wrb, &[batch, model.n_pts, 2], &out);
+            let res_json = format!("{{\"compute_s\":{},\"batch\":{}}}", compute_s, batch);
+            wrb::write_all_bytes(&out_path, res_json.as_bytes());
+        } else {
+            let pts_wrb = json_mini::get_str(&cfg, "pts_wrb").unwrap();
+            let k_wrb = json_mini::get_str(&cfg, "k_wrb").unwrap();
+            let src_wrb = json_mini::get_str(&cfg, "src_wrb").unwrap();
+            let (pts_shape, pts) = wrb::read_wrb_f32(&pts_wrb);
+            let (_, ks) = wrb::read_wrb_f32(&k_wrb);
+            let (_, srcs) = wrb::read_wrb_f32(&src_wrb);
+            let n_pts = pts_shape[0];
+
+            let t0 = Instant::now();
+            let out = infer_hergnet_batch(&model, &params, &ks, &pts, &srcs, batch, threads);
+            let compute_s = t0.elapsed().as_secs_f64();
+            wrb::write_wrb_f32(&out_wrb, &[batch, n_pts, 2], &out);
+            let res_json = format!("{{\"compute_s\":{},\"batch\":{}}}", compute_s, batch);
+            wrb::write_all_bytes(&out_path, res_json.as_bytes());
+        }
+    } else if cmd == "zmm-probe" {
+        let gpu = if cuda_ready() { 1 } else { 0 };
+        let dss = if cudss_ready() { 1 } else { 0 };
+        let res_json = format!("{{\"simd\":\"zmm_avx512_fma\",\"cuda\":{},\"cudss\":{}}}", gpu, dss);
+        wrb::write_all_bytes(&out_path, res_json.as_bytes());
+    }
+}

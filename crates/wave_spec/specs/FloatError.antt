@@ -1,0 +1,33 @@
+-- IEEE 754 Floating-Point Rounding Error Bounds for FDTD & Acoustic Ray Tracing
+
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use neg, ◌+◌, ◌-◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, reify
+from reals.Field.Size use ◌≤±◌
+from reals.Solver.Linear use lin, over, ◌&◌
+from reals.Solver.Poly use follows
+
+add_err_hi :
+    (x x_hat y y_hat z e1 e2 e_rnd : ℝ)
+    → x_hat - x ≤ e1 → y_hat - y ≤ e2 → z - (x_hat + y_hat) ≤ e_rnd
+    → z - (x + y) ≤ e1 + e2 + e_rnd
+add_err_hi = over (algebra ℝ) 8 _ λ ρ. simp reify λ a b c. lin (a & b & c) unfold follows in tt
+
+add_err_lo :
+    (x x_hat y y_hat z e1 e2 e_rnd : ℝ)
+    → neg e1 ≤ x_hat - x → neg e2 ≤ y_hat - y → neg e_rnd ≤ z - (x_hat + y_hat)
+    → neg (e1 + e2 + e_rnd) ≤ z - (x + y)
+add_err_lo = over (algebra ℝ) 8 _ λ ρ. simp reify λ a b c. lin (a & b & c) unfold follows in tt
+
+-- Triangle inequality for absolute error accumulation:
+pub add_error_bound :
+    (x x_hat y y_hat z e1 e2 e_rnd : ℝ)
+    → (x_hat - x) ≤± e1
+    → (y_hat - y) ≤± e2
+    → (z - (x_hat + y_hat)) ≤± e_rnd
+    → (z - (x + y)) ≤± (e1 + e2 + e_rnd)
+add_error_bound x x_hat y y_hat z e1 e2 e_rnd hx hy hz =
+    ( add_err_lo x x_hat y y_hat z e1 e2 e_rnd hx.0 hy.0 hz.0
+    , add_err_hi x x_hat y y_hat z e1 e2 e_rnd hx.1 hy.1 hz.1
+    )

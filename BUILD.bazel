@@ -1,0 +1,15 @@
+load("@rattle//bazel:choice.bzl", "choice")
+
+choice(
+    name = "kernel",
+    values = [
+        "avx2",
+        "avx512",
+    ],
+)
+
+config_setting(
+    name = "is_wide",
+    flag_values = {":kernel": "avx512"},
+    visibility = ["//visibility:public"],
+)

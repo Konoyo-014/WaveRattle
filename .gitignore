@@ -1,0 +1,33 @@
+# Bazel outputs and local config
+bazel-*
+user.bazelrc
+third_party/
+
+# CMake / native build outputs
+build/
+build_*/
+*.so
+*.dylib
+*.dll
+*.o
+*.a
+
+# Python packaging and caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+.pytest_cache/
+.venv/
+venv/
+
+# Local datasets and large intermediate benchmark archives
+data/
+benchmarks/results/**/*.npz
+
+# Local workspace metadata (kept locally only)
+PROJECT.yaml
+
+# OS metadata
+.DS_Store

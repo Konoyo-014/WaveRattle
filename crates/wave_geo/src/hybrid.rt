@@ -1,0 +1,149 @@
+// Schroeder-frequency Hybrid Wave (FDTD) + Geometric (BVH RT + ISM) Room RIR Engine
+// with 4th-order Linkwitz-Riley (LR4 = cascaded 2nd-order Butterworth) crossover.
+#![dialect(Rust)]
+
+use core::f32::consts::PI;
+use wave_core::grid::GridDims;
+use wave_fdtd::iwb27::run_iwb27;
+use crate::bvh::{Bvh, make_box_tris};
+use crate::raytrace::run_raytrace_and_ism;
+
+#[derive(Clone, Copy)]
+struct Biquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl Biquad {
+    fn butterworth_lp(fc: f32, fs: f32) -> Self {
+        let w0 = 2.0f32 * PI * fc / fs;
+        let cos_w0 = w0.cos();
+        let alpha = w0.sin() / 2.0f32.sqrt();
+        let a0 = 1.0f32 + alpha;
+        Biquad {
+            b0: ((1.0f32 - cos_w0) * 0.5f32) / a0,
+            b1: (1.0f32 - cos_w0) / a0,
+            b2: ((1.0f32 - cos_w0) * 0.5f32) / a0,
+            a1: (-2.0f32 * cos_w0) / a0,
+            a2: (1.0f32 - alpha) / a0,
+            z1: 0.0f32,
+            z2: 0.0f32,
+        }
+    }
+
+    fn butterworth_hp(fc: f32, fs: f32) -> Self {
+        let w0 = 2.0f32 * PI * fc / fs;
+        let cos_w0 = w0.cos();
+        let alpha = w0.sin() / 2.0f32.sqrt();
+        let a0 = 1.0f32 + alpha;
+        Biquad {
+            b0: ((1.0f32 + cos_w0) * 0.5f32) / a0,
+            b1: -(1.0f32 + cos_w0) / a0,
+            b2: ((1.0f32 + cos_w0) * 0.5f32) / a0,
+            a1: (-2.0f32 * cos_w0) / a0,
+            a2: (1.0f32 - alpha) / a0,
+            z1: 0.0f32,
+            z2: 0.0f32,
+        }
+    }
+
+    #[inline(always)]
+    fn step(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+}
+
+pub fn run_hybrid_rir(
+    room_dim: [f32; 3],
+    src: [f32; 3],
+    rec: [f32; 3],
+    fs: usize,
+    duration_s: f32,
+    absorption: f32,
+    scattering: f32,
+    n_rays: usize,
+    threads: usize,
+) -> (Vec<f32>, f32) {
+    let c = 343.0f32;
+    let vol = room_dim[0] * room_dim[1] * room_dim[2];
+    let area = 2.0f32 * (room_dim[0] * room_dim[1] + room_dim[1] * room_dim[2] + room_dim[2] * room_dim[0]);
+    let t60 = (55.25f32 * vol) / (c * area * absorption.max(1e-3f32));
+    let f_schroeder = (2000.0f32 * (t60 / vol).sqrt()).clamp(80.0f32, 0.4f32 * (fs as f32));
+
+    let dx = (c / (6.0f32 * f_schroeder)).clamp(0.12f32, 0.30f32);
+    let nx = ((room_dim[0] / dx) as usize).clamp(8, 64);
+    let ny = ((room_dim[1] / dx) as usize).clamp(8, 64);
+    let nz = ((room_dim[2] / dx) as usize).clamp(8, 64);
+    let dims = GridDims::new(nx, ny, nz).unwrap();
+    let dt_fdtd = 0.50f32 * dx / c;
+    let steps = ((duration_s / dt_fdtd) as usize).clamp(64, 4096);
+
+    let sx = ((src[0] / dx) as usize).clamp(1, nx - 2);
+    let sy = ((src[1] / dx) as usize).clamp(1, ny - 2);
+    let sz = ((src[2] / dx) as usize).clamp(1, nz - 2);
+    let rx = ((rec[0] / dx) as usize).clamp(1, nx - 2);
+    let ry = ((rec[1] / dx) as usize).clamp(1, ny - 2);
+    let rz = ((rec[2] / dx) as usize).clamp(1, nz - 2);
+
+    let lf_raw = run_iwb27(dims, steps, 0.50f32 * 0.50f32, (sx, sy, sz), (rx, ry, rz), 2, absorption, 0, threads);
+
+    let tris = make_box_tris(room_dim[0], room_dim[1], room_dim[2]);
+    let bvh = Bvh::build(tris);
+    let hf_raw = run_raytrace_and_ism(
+        &bvh, Some(room_dim), src, rec, fs, duration_s, absorption, scattering, n_rays, 4, 0, threads,
+    );
+
+    let n_out = hf_raw.len();
+    let mut out = vec![0.0f32; n_out];
+    let ratio = dt_fdtd * (fs as f32);
+
+    // RMS-match LF to HF direct+early energy, then apply 4th-order Linkwitz-Riley crossover
+    let mut lp1 = Biquad::butterworth_lp(f_schroeder, fs as f32);
+    let mut lp2 = Biquad::butterworth_lp(f_schroeder, fs as f32);
+    let mut hp1 = Biquad::butterworth_hp(f_schroeder, fs as f32);
+    let mut hp2 = Biquad::butterworth_hp(f_schroeder, fs as f32);
+
+    let mut lf_e = 0.0f32;
+    let mut hf_e = 0.0f32;
+    let mut i: usize = 0;
+    while i < n_out {
+        let f_idx = (i as f32) / ratio;
+        let idx0 = f_idx as usize;
+        let lf_val = if idx0 + 1 < lf_raw.len() {
+            let frac = f_idx - (idx0 as f32);
+            lf_raw[idx0] * (1.0f32 - frac) + lf_raw[idx0 + 1] * frac
+        } else {
+            0.0f32
+        };
+        lf_e += lf_val * lf_val;
+        hf_e += hf_raw[i] * hf_raw[i];
+        i += 1;
+    }
+    let lf_gain = if lf_e > 1e-20f32 { (hf_e / lf_e).sqrt() } else { 1.0f32 };
+
+    let mut i: usize = 0;
+    while i < n_out {
+        let f_idx = (i as f32) / ratio;
+        let idx0 = f_idx as usize;
+        let lf_val = if idx0 + 1 < lf_raw.len() {
+            let frac = f_idx - (idx0 as f32);
+            (lf_raw[idx0] * (1.0f32 - frac) + lf_raw[idx0 + 1] * frac) * lf_gain
+        } else {
+            0.0f32
+        };
+        let lf_filt = lp2.step(lp1.step(lf_val));
+        let hf_filt = hp2.step(hp1.step(hf_raw[i]));
+        out[i] = lf_filt + hf_filt;
+        i += 1;
+    }
+
+    (out, f_schroeder)
+}

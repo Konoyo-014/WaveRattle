@@ -1,0 +1,26 @@
+-- Formal Acoustic Wave-Equation & Discrete Operator Definitions over ℝ
+
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, ◌*◌, ◌+◌, ◌-◌
+from reals.Rational.Rat use ◌//◌
+
+-- Standard 7-point 3D discrete Laplacian times dx^2:
+-- sum6 - 6 * p_c
+abbrev pub laplacian7 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ
+laplacian7 pc pxm pxp pym pyp pzm pzp =
+    (pxm + pxp + pym + pyp + pzm + pzp) - rat (6 // 1) * pc
+
+-- 27-point IWB (Interpolated Wideband, Kowalczyk & van Walstijn 2011) Laplacian * dx^2:
+-- w_a = 1/4, w_e = 1/8, w_c = 1/16, center weight = -7/2
+abbrev pub laplacian27_iwb : ℝ → ℝ → ℝ → ℝ → ℝ
+laplacian27_iwb pc sum_axial sum_edge sum_corner =
+    rat (1 // 4) * sum_axial
+      + rat (1 // 8) * sum_edge
+      + rat (1 // 16) * sum_corner
+      - rat (7 // 2) * pc
+
+-- Explicit FDTD update step: p_next = 2*p_curr + lambda^2 * L_h(p_curr) - p_prev
+abbrev pub fdtd_step : ℝ → ℝ → ℝ → ℝ → ℝ
+fdtd_step lam2 pc lap pprev =
+    rat (2 // 1) * pc + lam2 * lap - pprev

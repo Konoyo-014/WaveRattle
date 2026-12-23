@@ -1,0 +1,8 @@
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+pub mod verified_ops;
+pub mod bvh;
+pub mod ism;
+pub mod raytrace;
+pub mod hybrid;

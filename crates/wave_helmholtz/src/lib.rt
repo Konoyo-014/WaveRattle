@@ -1,0 +1,7 @@
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+pub mod kernels;
+pub mod matrix_free;
+pub mod mfs;
+pub mod analytic;

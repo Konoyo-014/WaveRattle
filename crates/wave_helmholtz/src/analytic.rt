@@ -1,0 +1,49 @@
+// Analytical 3D Rectangular Cavity Eigenmode & Free-Field Green's Function Reference
+#![dialect(Rust)]
+
+use core::f64::consts::PI;
+use wave_core::complex::Complex64;
+
+pub fn cavity_3d_eigenmode_eval(
+    lx: f64,
+    ly: f64,
+    lz: f64,
+    freq: f64,
+    c: f64,
+    src: [f64; 3],
+    pt: [f64; 3],
+    damping: f64,
+    max_modes: usize,
+) -> Complex64 {
+    let vol = lx * ly * lz;
+    let k = 2.0f64 * PI * freq / c;
+    let mut sum = Complex64::new(0.0, 0.0);
+    let mut l: usize = 0;
+    while l <= max_modes {
+        let kx = (l as f64) * PI / lx;
+        let el = if l == 0 { 1.0f64 } else { 2.0f64 };
+        let cx = (kx * pt[0]).cos() * (kx * src[0]).cos();
+        let mut m: usize = 0;
+        while m <= max_modes {
+            let ky = (m as f64) * PI / ly;
+            let em = if m == 0 { 1.0f64 } else { 2.0f64 };
+            let cxy = cx * (ky * pt[1]).cos() * (ky * src[1]).cos();
+            let mut n: usize = 0;
+            while n <= max_modes {
+                let kz = (n as f64) * PI / lz;
+                let en = if n == 0 { 1.0f64 } else { 2.0f64 };
+                let km2 = kx * kx + ky * ky + kz * kz;
+                let km = km2.sqrt().max(1.0f64);
+                let norm = (el * em * en) / vol;
+                let denom = Complex64::new(km2 - k * k, -2.0f64 * damping * k * km);
+                let cz = (kz * pt[2]).cos() * (kz * src[2]).cos();
+                let term = Complex64::new(norm * cxy * cz, 0.0).div(denom);
+                sum = sum.add(term);
+                n += 1;
+            }
+            m += 1;
+        }
+        l += 1;
+    }
+    sum
+}

@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "waverattle"
+version = "3.0.0"
+description = "Formally verified, AVX-512 & CUDA/cuDSS-accelerated multiphysics acoustic engine for personalized HRTF BEM and 50k-scale hybrid wave spatial audio."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [
+    { name = "Yuhuan You", email = "2000017809@stu.pku.edu.cn" },
+]
+keywords = [
+    "acoustics",
+    "spatial-audio",
+    "hrtf",
+    "rir",
+    "fdtd",
+    "fem",
+    "bem",
+    "cuda",
+    "avx512",
+    "formal-verification",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C++",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Multimedia :: Sound/Audio",
+]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+]
+mesh = [
+    "trimesh>=4.0",
+    "pyfqmr>=0.2",
+]
+surrogate = [
+    "torch>=2.1",
+]
+benchmarks = [
+    "matplotlib>=3.7",
+    "h5py>=3.9",
+    "sofar>=1.1",
+    "soundfile>=0.12",
+    "pyroomacoustics>=0.7",
+    "numba>=0.58",
+    "trimesh>=4.0",
+    "pyfqmr>=0.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/Konoyo-014/WaveRattle"
+Repository = "https://github.com/Konoyo-014/WaveRattle"
+Issues = "https://github.com/Konoyo-014/WaveRattle/issues"
+
+[tool.setuptools]
+package-dir = { "" = "python" }
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.pytest.ini_options]
+pythonpath = ["python", "."]
+testpaths = ["tests"]
+markers = [
+    "gpu: requires CUDA and cuDSS runtime libraries",
+    "slow: long-running high-DOF verification tests",
+    "rattle_cli: requires the Rattle-built binary with subcommands (fdtd, het, helmholtz, mfs, raytrace, hybrid, surrogate)",
+]

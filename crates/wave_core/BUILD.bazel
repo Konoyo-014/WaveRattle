@@ -1,0 +1,18 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("//:processor.bzl", "PROCESSOR")
+
+rattle_library(
+    name = "wave_core",
+    processor = PROCESSOR,
+    deps = [
+        "//crates/wave_spec",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(
+    name = "wave_core_test",
+    size = "small",
+    crate = ":wave_core",
+    processor = PROCESSOR,
+)
