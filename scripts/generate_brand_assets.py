@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -82,7 +83,7 @@ def render_banner() -> None:
         fontsize=12.5, color="#cbd5e1", family="DejaVu Sans", va="center", ha="left",
     )
     ax.text(
-        -2.85, -0.66, "50k RIRs in 13s   ·   3D HRTF BEM in <5 min   ·   C++17 · CUDA · cuDSS · Rattle/AnTT",
+        -2.85, -0.66, "FDTD  ·  3D FEM/BEM  ·  DGTD  ·  Hybrid Ray/BTM  ·  CUDA/cuDSS  ·  Rattle/AnTT",
         fontsize=8.6, color="#94a3b8", family="DejaVu Sans", va="center", ha="left",
     )
 
@@ -120,12 +121,12 @@ def render_social_preview() -> None:
     title.set_path_effects([pe.withStroke(linewidth=3.5, foreground="#0b1120", alpha=0.65)])
 
     ax.text(
-        -2.81, -0.14, "50k RIRs in 13s  ·  3D HRTF BEM in <5 min",
+        -2.81, -0.14, "Formally Verified Multiphysics Acoustic Engine",
         fontsize=15.0, fontweight="medium", color="#e2e8f0",
         family="DejaVu Sans", va="center", ha="left",
     )
     ax.text(
-        -2.81, -0.82, "C++17  ·  AVX-512  ·  CUDA  ·  cuDSS  ·  Rattle/AnTT  ·  Apache-2.0",
+        -2.81, -0.82, "FDTD  ·  3D FEM/BEM  ·  DGTD  ·  Hybrid Ray/BTM  ·  CUDA/cuDSS  ·  Rattle",
         fontsize=10.5, color="#94a3b8", family="DejaVu Sans", va="center", ha="left",
     )
 
@@ -141,7 +142,8 @@ def render_social_preview() -> None:
 
 def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-    render_banner()
+    if "--social-only" not in sys.argv:
+        render_banner()
     render_social_preview()
 
 

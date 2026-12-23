@@ -2,7 +2,7 @@
 
 <img src="assets/banner.png" alt="WaveRattle — Formally Verified Multiphysics Acoustic Engine" width="100%" />
 
-<h3>50,000 furnished-room full-wave RIRs in 13 seconds &nbsp;·&nbsp; Personalized 3D human-ear HRTF in under 5 minutes</h3>
+<h3>Unified High-Performance Multiphysics Acoustic Engine &nbsp;·&nbsp; Full-Wave FDTD, 3D FEM &amp; BEM, Hybrid Ray/Diffraction &amp; Rattle Verification</h3>
 
 <p>
   <a href="https://github.com/Konoyo-014/WaveRattle/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-0ea5e9.svg" alt="Release v0.1.0" /></a>

@@ -2,7 +2,7 @@
 
 <img src="assets/banner.png" alt="WaveRattle — 形式化验证的多物理场声学计算引擎" width="100%" />
 
-<h3>13 秒生成 50,000 条真实带家具房间全波空间音频 &nbsp;·&nbsp; 不到 5 分钟算完真人三维耳廓个性化 HRTF</h3>
+<h3>统一的高性能多物理场声学计算引擎 &nbsp;·&nbsp; 全波 FDTD、三维 FEM/BEM、混合射线绕射与 Rattle 形式化验证</h3>
 
 <p>
   <a href="https://github.com/Konoyo-014/WaveRattle/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/release-v0.1.0-0ea5e9.svg" alt="Release v0.1.0" /></a>
